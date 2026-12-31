@@ -1,0 +1,41 @@
+:root {
+  --bg: #14161a;
+  --surface: #1b1e24;
+  --fg: #e8eaed;
+  --muted: #9aa0a6;
+  --border: #2a2e35;
+  --hover: #2a2e35;
+  --accent: #5b8cff;
+  --brand: #0052d9;
+  --brand-hover: #003cab;
+  --brand-soft: #0052d933;
+  --link: #5b8cff;
+
+  /* 对齐网页端暗色主题 */
+  --td-bg-color-page: #181818;
+  --td-bg-color-container: #242424;
+  --td-bg-color-secondarycontainer: #2c2c2c;
+  --td-component-border: #5e5e5e;
+  --td-text-color-primary: rgba(255, 255, 255, 0.9);
+  --td-text-color-secondary: rgba(255, 255, 255, 0.55);
+  --td-brand-color: #2667d4;
+  --mc-hairline: rgba(255, 255, 255, 0.08);
+  --mc-text-faint: #a8a8a8;
+
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}

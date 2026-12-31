@@ -1,0 +1,8 @@
+[package]
+name = "mcpg-pack"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+mcpg = { path = "../mcpg" }
+serde_json = "1"

@@ -1,0 +1,58 @@
+{
+  "name": "modern-chat-desktop",
+  "version": "0.0.1",
+  "description": "Modern Chat 桌面版 (Modern Chat Desktop) - Electron + Vue3 + TypeScript + Rust core DLL",
+  "main": "dist-electron/main/index.js",
+  "author": "",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build && tsc -p tsconfig.node.json",
+    "build:native": "cargo build --manifest-path native/Cargo.toml --release",
+    "pack:plugin": "cargo run --manifest-path native/Cargo.toml --release --bin mcpg-pack -- pack",
+    "build:win": "npm run build:native && npm run build && electron-builder --win"
+  },
+  "dependencies": {
+    "koffi": "^2.9.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vue-tsc": "^2.2.0"
+  },
+  "build": {
+    "appId": "com.modernchat.desktop",
+    "productName": "Modern Chat Desktop",
+    "directories": {
+      "output": "release"
+    },
+    "icon": "assets/icon.png",
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "native/target/release/core.dll", "to": "native/core.dll" },
+      { "from": "native/target/release/network.dll", "to": "native/network.dll" },
+      { "from": "native/target/release/file_storage.dll", "to": "native/file_storage.dll" },
+      { "from": "native/target/release/setting.dll", "to": "native/setting.dll" },
+      { "from": "native/target/release/plugins.dll", "to": "native/plugins.dll" }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    }
+  }
+}

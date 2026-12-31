@@ -1,0 +1,11 @@
+[package]
+name = "mc_file_storage"
+version = "0.0.1"
+edition = "2021"
+
+[lib]
+name = "file_storage"
+crate-type = ["cdylib"]
+
+[dependencies]
+mc_abi = { path = "../mc_abi" }

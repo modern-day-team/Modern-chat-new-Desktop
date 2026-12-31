@@ -1,0 +1,29 @@
+# ===== 依赖 =====
+node_modules/
+
+# ===== 服务端与文档（不提交） =====
+后端/
+插件.md
+服务端域名白名单接入说明.md
+
+# ===== 独立打包器（不提交） =====
+plugin-builder/
+
+# ===== 构建 / 调试产物 =====
+dist/
+dist-electron/
+release/
+native/target/
+native/*/target/
+*.log
+*.tmp
+.DS_Store
+
+# ===== Rust 临时配置 =====
+native/plugins/Cargo.toml.tmp
+
+# ===== 工作日志与调试产物 =====
+.workbuddy/
+examples/*.modcp
+examples/*.modernchatplugin
+examples/hello-plugin/lib/*.dll
