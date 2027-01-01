@@ -61,8 +61,30 @@ function pickInstaller() {
   return join(releaseDir, matched)
 }
 
+function findMacAppDir() {
+  // electron-builder: --mac --x64 -> release/mac；--mac --arm64 -> release/mac-arm64
+  const archKey = arch === 'x86_64' ? 'x64' : arch
+  const dirs = existsSync(releaseDir)
+    ? readdirSync(releaseDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && (e.name === 'mac' || e.name.startsWith('mac-')))
+        .map((e) => e.name)
+    : []
+  const preferred = arch === 'arm64' ? 'mac-arm64' : 'mac'
+  const chosen = dirs.find((n) => n === preferred) || dirs.find((n) => n.includes(archKey)) || dirs[0]
+  if (!chosen) throw new Error(`未在 ${releaseDir} 找到 macOS 输出目录`)
+  const base = join(releaseDir, chosen)
+  const apps = readdirSync(base, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && e.name.endsWith('.app'))
+    .map((e) => e.name)
+  if (!apps.length) throw new Error(`未在 ${base} 找到 .app 程序目录`)
+  return { dir: base, app: apps[0] }
+}
+
 function findUnpackedDir() {
-  if (platform === 'macOS') return join(releaseDir, 'mac')
+  if (platform === 'macOS') {
+    const found = findMacAppDir()
+    return { dir: found.dir, targets: [found.app] }
+  }
   const prefix = platform === 'Windows' ? 'win' : 'linux'
   const archKey = arch === 'x86_64' ? 'x64' : arch
   const dirs = existsSync(releaseDir)
@@ -75,7 +97,7 @@ function findUnpackedDir() {
     dirs.find((n) => n === `${prefix}-unpacked`) ||
     dirs[0] ||
     `${prefix}-unpacked`
-  return join(releaseDir, chosen)
+  return { dir: join(releaseDir, chosen), targets: ['.'] }
 }
 
 const installer = pickInstaller()
@@ -86,8 +108,7 @@ const installerOut = join(outDir, `${baseName}${ext}`)
 copyFileSync(installer, installerOut)
 console.log(`[package] 可执行包：${installerOut}`)
 
-const unpackedDir = findUnpackedDir()
-const targets = platform === 'macOS' ? ['Modern Chat Desktop.app'] : ['.']
+const { dir: unpackedDir, targets } = findUnpackedDir()
 if (!existsSync(unpackedDir)) {
   throw new Error(`未找到可直接运行的目录：${unpackedDir}`)
 }
