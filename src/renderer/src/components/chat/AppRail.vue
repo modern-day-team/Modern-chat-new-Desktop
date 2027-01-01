@@ -1,42 +1,97 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import logo from '../../assets/logo.png'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { t } from '../../i18n'
+import AvatarBadge from '../common/AvatarBadge.vue'
+import type { User } from '../../api'
 
-const emit = defineEmits<{ logout: []; openSettings: [] }>()
+export type RailTab = 'chats' | 'contacts' | 'notifications' | 'favorites'
+
+const props = defineProps<{ user: User | null; active?: RailTab; badge?: number }>()
+const emit = defineEmits<{ logout: []; openSettings: []; toggleConv: []; selectTab: [tab: RailTab] }>()
 const menuOpen = ref(false)
+const topRef = ref<HTMLElement | null>(null)
+
+function onOutsidePointer(e: PointerEvent): void {
+  if (menuOpen.value && !topRef.value?.contains(e.target as Node)) menuOpen.value = false
+}
+function onWindowBlur(): void {
+  menuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onOutsidePointer)
+  window.addEventListener('blur', onWindowBlur)
+})
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', onOutsidePointer)
+  window.removeEventListener('blur', onWindowBlur)
+})
 </script>
 
 <template>
   <nav class="app-rail">
-    <div class="app-rail__top">
-      <button type="button" class="app-rail__avatar" title="账号" @click="menuOpen = !menuOpen">
-        <img :src="logo" alt="" width="32" height="32" />
-        <i class="app-rail__online" />
+    <div ref="topRef" class="app-rail__top">
+      <button type="button" class="app-rail__avatar" :title="t('desktop.accountMenu')" @click="menuOpen = !menuOpen">
+        <AvatarBadge
+          :name="user?.nickname || user?.username || '?'"
+          :src="user?.avatar || user?.avatarThumb"
+          :color="user?.avatarColor || 'var(--td-brand-color)'"
+          :size="36"
+        />
       </button>
       <div v-if="menuOpen" class="app-rail__menu">
-        <button type="button" @click="menuOpen = false; emit('logout')">退出登录</button>
+        <button type="button" @click="menuOpen = false; emit('logout')">{{ t('desktop.logout') }}</button>
       </div>
     </div>
 
     <div class="app-rail__nav">
-      <button type="button" class="app-rail__btn is-active" title="聊天" aria-label="聊天">
+      <button
+        type="button"
+        class="app-rail__btn"
+        :class="{ 'is-active': props.active === 'chats' }"
+        :title="t('chat.tabChats')"
+        :aria-label="t('chat.tabChats')"
+        @click="props.active === 'chats' ? emit('toggleConv') : emit('selectTab', 'chats')"
+      >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19.5l1.5-4.3A7.5 7.5 0 1 1 20 11.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
         </svg>
       </button>
-      <button type="button" class="app-rail__btn" title="联系人" aria-label="联系人">
+      <button
+        type="button"
+        class="app-rail__btn"
+        :class="{ 'is-active': props.active === 'contacts' }"
+        :title="t('desktop.contacts')"
+        :aria-label="t('desktop.contacts')"
+        @click="emit('selectTab', 'contacts')"
+      >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.7" />
           <path d="M5 19.5c0-3.4 3.1-5.8 7-5.8s7 2.4 7 5.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
         </svg>
       </button>
-      <button type="button" class="app-rail__btn" title="通知" aria-label="通知">
+      <button
+        type="button"
+        class="app-rail__btn"
+        :class="{ 'is-active': props.active === 'notifications' }"
+        :title="t('desktop.navNotifications')"
+        :aria-label="t('desktop.navNotifications')"
+        @click="emit('selectTab', 'notifications')"
+      >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
           <path d="M10 19a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
         </svg>
+        <span v-if="(props.badge ?? 0) > 0" class="app-rail__badge">{{ props.badge! > 99 ? '99+' : props.badge }}</span>
       </button>
-      <button type="button" class="app-rail__btn" title="收藏" aria-label="收藏">
+      <button
+        type="button"
+        class="app-rail__btn"
+        :class="{ 'is-active': props.active === 'favorites' }"
+        :title="t('chat.tabFavorites')"
+        :aria-label="t('chat.tabFavorites')"
+        @click="emit('selectTab', 'favorites')"
+      >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="m12 4 2.5 5.1 5.6.8-4.05 3.95.96 5.6L12 16.6l-5.01 2.65.96-5.6L3.9 9.9l5.6-.8L12 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
         </svg>
@@ -44,10 +99,16 @@ const menuOpen = ref(false)
     </div>
 
     <div class="app-rail__bottom">
-      <button type="button" class="app-rail__btn" title="设置" aria-label="设置" @click="emit('openSettings')">
+      <button type="button" class="app-rail__btn" :title="t('desktop.settings')" :aria-label="t('desktop.settings')" @click="emit('openSettings')">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7" />
-          <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
       </button>
     </div>
@@ -97,24 +158,6 @@ const menuOpen = ref(false)
   line-height: 0;
 }
 
-.app-rail__avatar img {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #fff;
-}
-
-.app-rail__online {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #2ba471;
-  border: 2px solid var(--td-bg-color-container);
-}
-
 .app-rail__menu {
   position: absolute;
   top: 52px;
@@ -146,6 +189,7 @@ const menuOpen = ref(false)
 }
 
 .app-rail__btn {
+  position: relative;
   width: 40px;
   height: 40px;
   display: inline-flex;
@@ -173,5 +217,20 @@ const menuOpen = ref(false)
   background: var(--td-brand-color);
   color: #fff;
   opacity: 1;
+}
+
+.app-rail__badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #e34d59;
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
 }
 </style>

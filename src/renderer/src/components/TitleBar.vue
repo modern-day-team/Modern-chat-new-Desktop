@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { lang, t } from '../i18n'
 
 const api = window.modernChat
 const maximized = ref(false)
@@ -28,18 +29,18 @@ function toggleMaximize(): void {
         <rect x="2.5" y="3.5" width="19" height="17" rx="4.5" stroke="currentColor" stroke-width="1.6" />
         <path d="M7 9.5h10M7 13.5h6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
       </svg>
-      <span class="titlebar__name">{{ api.appNameZh }}</span>
-      <span class="titlebar__en">{{ api.appNameEn }}</span>
+      <span class="titlebar__name">{{ lang === 'zh-CN' ? api.appNameZh : t('desktop.appNameEn') }}</span>
+      <span v-if="lang === 'zh-CN'" class="titlebar__en">{{ api.appNameEn }}</span>
       <span class="titlebar__version">v{{ api.version }}</span>
     </div>
 
     <div class="titlebar__controls">
-      <button class="ctrl" type="button" title="最小化" aria-label="最小化" @click="api.minimize()">
+      <button class="ctrl" type="button" :title="t('desktop.minimize')" :aria-label="t('desktop.minimize')" @click="api.minimize()">
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M2 6h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
         </svg>
       </button>
-      <button class="ctrl" type="button" :title="maximized ? '还原' : '最大化'" :aria-label="maximized ? '还原' : '最大化'" @click="toggleMaximize">
+      <button class="ctrl" type="button" :title="maximized ? t('desktop.restore') : t('desktop.maximize')" :aria-label="maximized ? t('desktop.restore') : t('desktop.maximize')" @click="toggleMaximize">
         <svg v-if="!maximized" viewBox="0 0 12 12" aria-hidden="true">
           <rect x="2.25" y="2.25" width="7.5" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />
         </svg>
@@ -48,7 +49,7 @@ function toggleMaximize(): void {
           <path d="M1.75 3.75v6.5h6.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
         </svg>
       </button>
-      <button class="ctrl ctrl--close" type="button" title="关闭" aria-label="关闭" @click="api.close()">
+      <button class="ctrl ctrl--close" type="button" :title="t('desktop.close')" :aria-label="t('desktop.close')" @click="api.close()">
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M2.75 2.75l6.5 6.5M9.25 2.75l-6.5 6.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
         </svg>

@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { t } from '../../i18n'
+import AvatarBadge from '../common/AvatarBadge.vue'
 import type { Conversation } from '../../api'
+import { ENCRYPTED_PREVIEW, isEncrypted } from '../../api/e2ee'
+import { mediaPlaceholder } from '../../api/media'
+import { callTypeOf } from '../../api/callRecord'
 
 const props = defineProps<{
   conversations: Conversation[]
   activeId: number | null
+  width?: number
+  drawer?: boolean
 }>()
 
 const emit = defineEmits<{ select: [id: number] }>()
@@ -18,7 +25,24 @@ const filtered = computed(() => {
 })
 
 function displayName(conv: Conversation): string {
-  return conv.type === 1 ? (conv.peer?.nickname ?? conv.peer?.username ?? '未知用户') : (conv.name ?? '群聊')
+  return conv.type === 1 ? (conv.peer?.nickname ?? conv.peer?.username ?? t('desktop.unknownUser')) : (conv.name ?? t('desktop.groupChat'))
+}
+
+function avatarSrc(conv: Conversation): string {
+  return conv.type === 1
+    ? (conv.peer?.avatarThumb || conv.peer?.avatar || '')
+    : (conv.avatarThumb || conv.avatar || '')
+}
+
+function avatarColor(conv: Conversation): string {
+  return conv.type === 1 ? (conv.peer?.avatarColor || 'var(--td-brand-color)') : '#2ba471'
+}
+
+function preview(conv: Conversation): string {
+  if (isEncrypted(conv.lastMessagePreview)) return ENCRYPTED_PREVIEW
+  const callType = callTypeOf(conv.lastMessagePreview)
+  if (callType) return callType === 'video' ? t('desktop.videoCallPlaceholder') : t('desktop.voiceCallPlaceholder')
+  return mediaPlaceholder(conv.lastMessagePreview, conv.lastMessageType)
 }
 
 function displayTime(iso: string | null): string {
@@ -34,16 +58,20 @@ function displayTime(iso: string | null): string {
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside
+    class="sidebar"
+    :class="{ 'is-drawer': props.drawer }"
+    :style="{ width: `${props.width ?? 300}px` }"
+  >
     <div class="sidebar__search">
       <div class="sidebar__input">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.7" />
           <path d="m15.5 15.5 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
         </svg>
-        <input v-model="keyword" type="text" placeholder="搜索用户 / 群聊" />
+        <input v-model="keyword" type="text" :placeholder="t('desktop.searchPlaceholder')" />
       </div>
-      <button type="button" class="sidebar__add" title="新建" aria-label="新建">
+      <button type="button" class="sidebar__add" :title="t('desktop.newChat')" :aria-label="t('desktop.newChat')">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
         </svg>
@@ -51,7 +79,7 @@ function displayTime(iso: string | null): string {
     </div>
 
     <div class="sidebar__list">
-      <p v-if="!filtered.length" class="sidebar__empty">暂无会话</p>
+      <p v-if="!filtered.length" class="sidebar__empty">{{ t('desktop.noConversations') }}</p>
       <button
         v-for="conv in filtered"
         :key="conv.id"
@@ -60,12 +88,15 @@ function displayTime(iso: string | null): string {
         :class="{ 'is-active': conv.id === activeId }"
         @click="emit('select', conv.id)"
       >
-        <div class="conv-item__avatar" :class="{ 'is-group': conv.type === 2 }">
-          <span>{{ displayName(conv).slice(0, 1) }}</span>
-        </div>
+        <AvatarBadge
+          :name="displayName(conv)"
+          :src="avatarSrc(conv)"
+          :color="avatarColor(conv)"
+          :size="36"
+        />
         <div class="conv-item__mid">
           <span class="conv-item__name">{{ displayName(conv) }}</span>
-          <span class="conv-item__preview">{{ conv.lastMessagePreview || '暂无消息' }}</span>
+          <span class="conv-item__preview">{{ preview(conv) }}</span>
         </div>
         <div class="conv-item__right">
           <span class="conv-item__time">{{ displayTime(conv.lastMessageAt) }}</span>
@@ -80,10 +111,21 @@ function displayTime(iso: string | null): string {
 .sidebar {
   width: 300px;
   flex: none;
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--td-bg-color-container);
   border-right: 1px solid var(--mc-hairline);
+  overflow: hidden;
+}
+
+.sidebar.is-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 56px;
+  z-index: 20;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
   overflow: hidden;
 }
 
@@ -192,24 +234,6 @@ function displayTime(iso: string | null): string {
 
 .conv-item.is-active {
   background: var(--td-bg-color-secondarycontainer);
-}
-
-.conv-item__avatar {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #7ec4ff, #2667d4);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.conv-item__avatar.is-group {
-  border-radius: 10px;
-  background: linear-gradient(135deg, #60e2c8, #2667d4);
 }
 
 .conv-item__mid {

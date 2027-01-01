@@ -440,6 +440,7 @@ dependencies = [
 name = "mc_network"
 version = "0.0.1"
 dependencies = [
+ "base64",
  "mc_abi",
  "serde_json",
  "tungstenite",
@@ -450,7 +451,6 @@ dependencies = [
 name = "mc_plugins"
 version = "0.0.1"
 dependencies = [
- "libloading",
  "mc_abi",
  "mcpg",
  "serde_json",
@@ -518,6 +518,14 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "plugin-host"
+version = "0.0.1"
+dependencies = [
+ "libloading",
+ "serde_json",
+]
 
 [[package]]
 name = "polyval"

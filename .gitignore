@@ -5,6 +5,7 @@ node_modules/
 后端/
 插件.md
 服务端域名白名单接入说明.md
+客户端设备上报说明.md
 
 # ===== 独立打包器（不提交） =====
 plugin-builder/
@@ -16,6 +17,7 @@ release/
 native/target/
 native/*/target/
 *.log
+logs/
 *.tmp
 .DS_Store
 

@@ -1,13 +1,26 @@
 use mc_abi::{c_str, write_output};
 use mcpg::Manifest;
+use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::ffi::{c_char, CString};
+use std::ffi::c_char;
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 
 const VERSION: &[u8] = b"0.0.1\0";
-static LOADED_LIBS: Mutex<Option<HashMap<String, libloading::Library>>> = Mutex::new(None);
+
+/// 插件不再在宿主进程内加载：每个插件运行在独立的 plugin-host 进程，通过 stdio JSON-RPC 通信。
+struct RpcClient {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    seq: u64,
+}
+
+static LOADED: Mutex<Option<HashMap<String, RpcClient>>> = Mutex::new(None);
+static HOST_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// 与 web 端对齐的敏感权限：涉及聊天正文、会话、服务器/账号数据、网络与存储。
 /// 声明这些权限的插件必须经过用户显式弹窗授权，未授权一律拒绝。
@@ -55,9 +68,102 @@ fn manifests_in(root: &Path) -> Vec<Manifest> {
     out
 }
 
+fn host_exe() -> Option<PathBuf> {
+    if let Ok(guard) = HOST_PATH.lock() {
+        if let Some(p) = guard.as_ref() {
+            if p.exists() {
+                return Some(p.clone());
+            }
+        }
+    }
+    if let Ok(p) = std::env::var("MC_PLUGIN_HOST") {
+        let path = PathBuf::from(p);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn spawn_host(dll_path: &Path) -> Result<RpcClient, String> {
+    let exe = host_exe().ok_or_else(|| "plugin-host 运行时未找到（请检查安装资源）".to_string())?;
+    let mut cmd = Command::new(exe);
+    cmd.arg(dll_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        // 不弹出控制台黑框
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("启动插件进程失败：{}", e))?;
+    let stdin = child.stdin.take().ok_or_else(|| "插件进程 stdin 不可用".to_string())?;
+    let stdout = child.stdout.take().ok_or_else(|| "插件进程 stdout 不可用".to_string())?;
+    Ok(RpcClient { child, stdin, stdout: BufReader::new(stdout), seq: 0 })
+}
+
+fn rpc_call(client: &mut RpcClient, method: &str, params: Value) -> Result<String, String> {
+    client.seq += 1;
+    let id = client.seq;
+    let req = json!({ "id": id, "method": method, "params": params });
+    writeln!(client.stdin, "{}", req)
+        .and_then(|_| client.stdin.flush())
+        .map_err(|e| format!("RPC 发送失败：{}", e))?;
+
+    let mut line = String::new();
+    client.stdout.read_line(&mut line).map_err(|e| format!("RPC 读取失败：{}", e))?;
+    if line.is_empty() {
+        return Err("插件进程已退出（可能崩溃）".into());
+    }
+    let resp: Value = serde_json::from_str(line.trim()).map_err(|e| format!("RPC 响应无效：{}", e))?;
+    if resp.get("ok").and_then(Value::as_bool) == Some(true) {
+        Ok(resp.get("result").and_then(Value::as_str).unwrap_or("").to_string())
+    } else {
+        Err(resp.get("error").and_then(Value::as_str).unwrap_or("插件调用失败").to_string())
+    }
+}
+
+fn terminate(client: &mut RpcClient) {
+    let _ = rpc_call(client, "shutdown", json!({}));
+    let _ = client.child.kill();
+    let _ = client.child.wait();
+}
+
+fn unload_internal(id: &str) {
+    if let Ok(mut guard) = LOADED.lock() {
+        if let Some(map) = guard.as_mut() {
+            if let Some(mut client) = map.remove(id) {
+                terminate(&mut client);
+            }
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn plugins_version() -> *const c_char {
     VERSION.as_ptr() as *const c_char
+}
+
+/// 由宿主传入 plugin-host 可执行文件绝对路径。
+#[no_mangle]
+pub extern "C" fn plugins_set_host_path(path: *const c_char) -> i32 {
+    let text = unsafe { c_str(path) };
+    if text.is_empty() {
+        return -1;
+    }
+    let p = PathBuf::from(text);
+    if !p.exists() {
+        return -1;
+    }
+    if let Ok(mut guard) = HOST_PATH.lock() {
+        *guard = Some(p);
+        0
+    } else {
+        -1
+    }
 }
 
 /// 输出敏感权限名 JSON 数组。
@@ -149,40 +255,6 @@ pub extern "C" fn plugins_import(
     write_output(&manifest_json, out, cap)
 }
 
-/// 从插件 DLL 获取渲染变量（由 DLL 赋值，宿主不直接把核心数据交给插件）。
-#[no_mangle]
-pub extern "C" fn plugins_render_vars(
-    id: *const c_char,
-    requested_json: *const c_char,
-    out: *mut c_char,
-    cap: i32,
-) -> i32 {
-    let id = unsafe { c_str(id) };
-    let requested = unsafe { c_str(requested_json) };
-    type VarsFn = unsafe extern "C" fn(*const c_char, *mut c_char, i32) -> i32;
-    let guard = match LOADED_LIBS.lock() {
-        Ok(g) => g,
-        Err(_) => return write_output("{}", out, cap),
-    };
-    let lib = match guard.as_ref().and_then(|m| m.get(&id)) {
-        Some(l) => l,
-        None => return write_output("{}", out, cap),
-    };
-    unsafe {
-        let vars: libloading::Symbol<VarsFn> = match lib.get(b"mc_plugin_render_vars\0") {
-            Ok(f) => f,
-            Err(_) => return write_output("{}", out, cap),
-        };
-        let req = CString::new(requested).unwrap_or_else(|_| CString::new("[]").unwrap());
-        let mut buf = Buffer::new();
-        let code = vars(req.as_ptr(), buf.ptr(), buf.cap());
-        if code < 0 {
-            return write_output("{}", out, cap);
-        }
-        write_output(&buf.text(), out, cap)
-    }
-}
-
 /// 列出已安装插件的 manifest JSON 数组。
 #[no_mangle]
 pub extern "C" fn plugins_list(plugins_dir: *const c_char, out: *mut c_char, cap: i32) -> i32 {
@@ -192,7 +264,7 @@ pub extern "C" fn plugins_list(plugins_dir: *const c_char, out: *mut c_char, cap
     write_output(&json, out, cap)
 }
 
-/// 删除插件目录。
+/// 删除插件目录（先终止其 RPC 子进程，避免 DLL 被占用）。
 #[no_mangle]
 pub extern "C" fn plugins_remove(plugins_dir: *const c_char, id: *const c_char) -> i32 {
     let root = PathBuf::from(unsafe { c_str(plugins_dir) });
@@ -201,33 +273,14 @@ pub extern "C" fn plugins_remove(plugins_dir: *const c_char, id: *const c_char) 
         Some(d) => d,
         None => return -1,
     };
+    unload_internal(&id);
     match fs::remove_dir_all(&target) {
         Ok(()) => 0,
         Err(_) => -1,
     }
 }
 
-struct Buffer {
-    buf: Vec<u8>,
-}
-
-impl Buffer {
-    fn new() -> Self {
-        Self { buf: vec![0u8; 64 * 1024] }
-    }
-    fn ptr(&mut self) -> *mut c_char {
-        self.buf.as_mut_ptr() as *mut c_char
-    }
-    fn cap(&self) -> i32 {
-        self.buf.len() as i32
-    }
-    fn text(&self) -> String {
-        let len = self.buf.iter().position(|&b| b == 0).unwrap_or(self.buf.len());
-        String::from_utf8_lossy(&self.buf[..len]).to_string()
-    }
-}
-
-/// 加载 Rust 侧插件 DLL 并调用 mc_plugin_init 返回初始化信息。
+/// 启动独立插件进程并调用 mc_plugin_init，返回初始化信息。
 #[no_mangle]
 pub extern "C" fn plugins_native_load(
     plugins_dir: *const c_char,
@@ -253,32 +306,31 @@ pub extern "C" fn plugins_native_load(
         None => return write_output("该插件无 Rust 侧 DLL", out, cap),
     };
     let dll_path = target.join(&rel);
+    if !dll_path.exists() {
+        return write_output("插件 DLL 不存在", out, cap);
+    }
 
-    type InitFn = unsafe extern "C" fn(*mut c_char, i32) -> i32;
-    unsafe {
-        let lib = match libloading::Library::new(&dll_path) {
-            Ok(l) => l,
-            Err(e) => return write_output(&format!("加载插件 DLL 失败：{}", e), out, cap),
-        };
-        let init: libloading::Symbol<InitFn> = match lib.get(b"mc_plugin_init\0") {
-            Ok(f) => f,
-            Err(e) => return write_output(&format!("缺少 mc_plugin_init：{}", e), out, cap),
-        };
-        let mut buf = Buffer::new();
-        let code = init(buf.ptr(), buf.cap());
-        let result = if code < 0 {
-            buf.text()
-        } else {
-            format!("{{\"ok\":true,\"info\":{}}}", buf.text())
-        };
-        if let Ok(mut guard) = LOADED_LIBS.lock() {
-            guard.get_or_insert_with(HashMap::new).insert(id.clone(), lib);
+    unload_internal(&id);
+    let mut client = match spawn_host(&dll_path) {
+        Ok(c) => c,
+        Err(e) => return write_output(&e, out, cap),
+    };
+    match rpc_call(&mut client, "init", json!({})) {
+        Ok(result) => {
+            let output = format!("{{\"ok\":true,\"info\":{}}}", result);
+            if let Ok(mut guard) = LOADED.lock() {
+                guard.get_or_insert_with(HashMap::new).insert(id.clone(), client);
+            }
+            write_output(&output, out, cap)
         }
-        write_output(&result, out, cap)
+        Err(e) => {
+            terminate(&mut client);
+            write_output(&e, out, cap)
+        }
     }
 }
 
-/// 调用已加载插件 DLL 的 mc_plugin_invoke(method, args_json, out, cap)。
+/// 通过 RPC 调用插件进程的 mc_plugin_invoke(method, args_json)。
 #[no_mangle]
 pub extern "C" fn plugins_native_call(
     id: *const c_char,
@@ -290,22 +342,48 @@ pub extern "C" fn plugins_native_call(
     let id = unsafe { c_str(id) };
     let method = unsafe { c_str(method) };
     let args = unsafe { c_str(args_json) };
-    type InvokeFn = unsafe extern "C" fn(*const c_char, *const c_char, *mut c_char, i32) -> i32;
-    let guard = match LOADED_LIBS.lock() {
+    let mut guard = match LOADED.lock() {
         Ok(g) => g,
-        Err(_) => return write_output("DLL 表不可用", out, cap),
+        Err(_) => return write_output("插件进程表不可用", out, cap),
     };
-    let lib = match guard.as_ref().and_then(|m| m.get(&id)) {
-        Some(l) => l,
-        None => return write_output("插件 DLL 尚未加载", out, cap),
+    let client = match guard.as_mut().and_then(|m| m.get_mut(&id)) {
+        Some(c) => c,
+        None => return write_output("插件进程尚未加载", out, cap),
     };
-    unsafe {
-        let invoke: libloading::Symbol<InvokeFn> = match lib.get(b"mc_plugin_invoke\0") {
-            Ok(f) => f,
-            Err(e) => return write_output(&format!("缺少 mc_plugin_invoke：{}", e), out, cap),
-        };
-        let m = CString::new(method).unwrap_or_else(|_| CString::new("").unwrap());
-        let a = CString::new(args).unwrap_or_else(|_| CString::new("").unwrap());
-        invoke(m.as_ptr(), a.as_ptr(), out, cap)
+    match rpc_call(client, "invoke", json!({ "method": method, "args": args })) {
+        Ok(result) => write_output(&result, out, cap),
+        Err(e) => write_output(&e, out, cap),
     }
+}
+
+/// 通过 RPC 从插件进程获取渲染变量（由 DLL 赋值）。
+#[no_mangle]
+pub extern "C" fn plugins_render_vars(
+    id: *const c_char,
+    requested_json: *const c_char,
+    out: *mut c_char,
+    cap: i32,
+) -> i32 {
+    let id = unsafe { c_str(id) };
+    let requested = unsafe { c_str(requested_json) };
+    let mut guard = match LOADED.lock() {
+        Ok(g) => g,
+        Err(_) => return write_output("{}", out, cap),
+    };
+    let client = match guard.as_mut().and_then(|m| m.get_mut(&id)) {
+        Some(c) => c,
+        None => return write_output("{}", out, cap),
+    };
+    match rpc_call(client, "render_vars", json!({ "requested": requested })) {
+        Ok(result) => write_output(&result, out, cap),
+        Err(_) => write_output("{}", out, cap),
+    }
+}
+
+/// 终止指定插件的 RPC 进程。
+#[no_mangle]
+pub extern "C" fn plugins_native_unload(id: *const c_char) -> i32 {
+    let id = unsafe { c_str(id) };
+    unload_internal(&id);
+    0
 }

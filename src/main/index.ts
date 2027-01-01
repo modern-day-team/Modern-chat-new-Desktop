@@ -4,6 +4,12 @@ import { loadCore, type CoreApi } from './core'
 import { registerApiHandlers } from './api'
 import { registerWsHandlers, startWs, stopWs } from './ws'
 import { registerPluginHandlers } from './plugin'
+import { closeAllMediaWindows, registerMediaHandlers } from './media'
+import { registerMediaCacheHandlers } from './media-cache'
+import { registerDownloadHandlers } from './downloads'
+import { attachWebContentsLogger, initCrashLogger } from './error-dialog'
+
+initCrashLogger()
 
 let mainWindow: BrowserWindow | null = null
 let core: CoreApi | null = null
@@ -26,7 +32,12 @@ function createWindow(): void {
     }
   })
 
+  attachWebContentsLogger(mainWindow)
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+
+  mainWindow.on('closed', () => {
+    closeAllMediaWindows()
+  })
 
   mainWindow.on('maximize', () => {
     mainWindow?.webContents.send('window:maximized', true)
@@ -50,23 +61,30 @@ app.whenReady().then(() => {
   core = loadCore()
   registerApiHandlers()
   registerPluginHandlers()
+  registerMediaCacheHandlers()
+  registerMediaHandlers()
+  registerDownloadHandlers()
   const session = registerWsHandlers()
 
   ipcMain.handle('core:version', () => core?.version() ?? null)
   ipcMain.handle('core:init', () => core?.init() ?? -1)
 
-  ipcMain.handle('window:minimize', () => mainWindow?.minimize())
-  ipcMain.handle('window:toggle-maximize', () => {
-    if (!mainWindow) return false
-    if (mainWindow.isMaximized()) {
-      mainWindow.unmaximize()
+  const winOf = (event: Electron.IpcMainInvokeEvent) =>
+    BrowserWindow.fromWebContents(event.sender) ?? mainWindow
+
+  ipcMain.handle('window:minimize', (event) => winOf(event)?.minimize())
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    const win = winOf(event)
+    if (!win) return false
+    if (win.isMaximized()) {
+      win.unmaximize()
       return false
     }
-    mainWindow.maximize()
+    win.maximize()
     return true
   })
-  ipcMain.handle('window:close', () => mainWindow?.close())
-  ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false)
+  ipcMain.handle('window:close', (event) => winOf(event)?.close())
+  ipcMain.handle('window:is-maximized', (event) => winOf(event)?.isMaximized() ?? false)
 
   createWindow()
 
@@ -79,6 +97,7 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
+  closeAllMediaWindows()
   stopWs()
   core?.shutdown()
   if (process.platform !== 'darwin') app.quit()

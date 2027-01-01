@@ -43,7 +43,8 @@
       { "from": "native/target/release/network.dll", "to": "native/network.dll" },
       { "from": "native/target/release/file_storage.dll", "to": "native/file_storage.dll" },
       { "from": "native/target/release/setting.dll", "to": "native/setting.dll" },
-      { "from": "native/target/release/plugins.dll", "to": "native/plugins.dll" }
+      { "from": "native/target/release/plugins.dll", "to": "native/plugins.dll" },
+      { "from": "native/target/release/plugin-host.exe", "to": "native/plugin-host.exe" }
     ],
     "win": {
       "icon": "assets/icon.ico",

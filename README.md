@@ -35,7 +35,8 @@ Electron 主进程（TS，仅做 IPC 编排）
     ├── network.dll        纯网络：REST（ureq）+ WebSocket（tungstenite，25s 心跳/自动重连）
     ├── file_storage.dll   纯文件存储：会话、设置、插件数据，含路径越界防护
     ├── setting.dll        用户设置：API 基址、超时、客户端标识头、偏好项
-    └── plugins.dll        插件宿主：.modernchatplugin 解包、DLL 加载、渲染变量
+    └── plugins.dll        插件宿主：.modernchatplugin 解包、RPC 进程管理、权限校验
+        └── plugin-host.exe  独立插件进程：加载单个插件 DLL，stdio JSON-RPC 与 plugins.dll 通信
 
 Vue3 + TS + CSS 渲染层（src/renderer/）
 ├── 登录 / 注册（AuthView.vue）

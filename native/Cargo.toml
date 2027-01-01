@@ -1,5 +1,5 @@
 [workspace]
-members = ["mc_abi", "core", "network", "file_storage", "setting", "mcpg", "plugins", "mcpg-pack", "example-plugin"]
+members = ["mc_abi", "core", "network", "file_storage", "setting", "mcpg", "plugins", "plugin-host", "mcpg-pack", "example-plugin"]
 resolver = "2"
 
 [profile.release]

@@ -21,9 +21,66 @@
   --td-brand-color: #2667d4;
   --mc-hairline: rgba(255, 255, 255, 0.08);
   --mc-text-faint: #a8a8a8;
+  --mc-active-bg: #1b2f51;
+  --mc-active-fg: #699ef5;
+  --mc-danger: #f6685d;
+  --mc-danger-border: #7a2b2b;
+  --mc-danger-solid: #d54941;
+  --mc-badge-bg: #4f2a1d;
+  --mc-badge-fg: #e8935c;
+  --mc-toast-bg: #2c2c2c;
+  --mc-pattern: rgba(255, 255, 255, 0.045);
+
+  /* 自定义滚动条与滑块 */
+  --mc-scrollbar-thumb: rgba(255, 255, 255, 0.18);
+  --mc-scrollbar-thumb-hover: rgba(255, 255, 255, 0.34);
+  --mc-track: #3d3d3d;
+  --mc-thumb: #ffffff;
 
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+[theme-mode="light"] {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --fg: #1d2129;
+  --muted: #4e5969;
+  --border: #e5e8ee;
+  --hover: #f2f3f5;
+  --accent: #0052d9;
+  --brand: #0052d9;
+  --brand-hover: #003cab;
+  --brand-soft: #0052d91f;
+  --link: #0052d9;
+
+  --td-bg-color-page: #f3f5f8;
+  --td-bg-color-container: #ffffff;
+  --td-bg-color-secondarycontainer: #f5f7fa;
+  --td-component-border: #dcdfe6;
+  --td-text-color-primary: rgba(0, 0, 0, 0.9);
+  --td-text-color-secondary: rgba(0, 0, 0, 0.55);
+  --td-brand-color: #0052d9;
+  --mc-hairline: rgba(0, 0, 0, 0.08);
+  --mc-text-faint: #86909c;
+  --mc-active-bg: #e8f0ff;
+  --mc-active-fg: #0052d9;
+  --mc-danger: #d54941;
+  --mc-danger-border: #f3c2c0;
+  --mc-danger-solid: #d54941;
+  --mc-badge-bg: #fff1e6;
+  --mc-badge-fg: #c96a1b;
+  --mc-toast-bg: #ffffff;
+  --mc-pattern: rgba(0, 0, 0, 0.045);
+
+  --mc-scrollbar-thumb: rgba(0, 0, 0, 0.16);
+  --mc-scrollbar-thumb-hover: rgba(0, 0, 0, 0.3);
+  --mc-track: #e2e6ed;
+  --mc-thumb: #ffffff;
+
+  color-scheme: light;
   background: var(--bg);
   color: var(--fg);
 }
@@ -38,4 +95,215 @@ body,
   margin: 0;
   height: 100%;
   overflow: hidden;
+}
+
+/* ===== 现代化细滚动条：替换 Windows 默认方块与箭头 ===== */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mc-scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--mc-scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+  transition: background 0.15s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--mc-scrollbar-thumb-hover);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ===== 现代化滑块：替换浏览器默认 range 控件 ===== */
+.slider {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 6px 0 16px;
+  border: 0;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--td-brand-color) 0%,
+    var(--td-brand-color) var(--range-progress, 30%),
+    var(--mc-track) var(--range-progress, 30%),
+    var(--mc-track) 100%
+  );
+  transition: height 0.15s ease;
+}
+
+.slider:hover {
+  height: 7px;
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--td-brand-color);
+  border-radius: 50%;
+  background: var(--mc-thumb);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18), 0 0 0 0 var(--brand-soft);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 2px 8px rgba(38, 103, 212, 0.32), 0 0 0 5px var(--brand-soft);
+}
+
+.slider:active::-webkit-slider-thumb {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 7px var(--brand-soft);
+}
+
+.slider::-moz-range-track {
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mc-track);
+}
+
+.slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--td-brand-color);
+}
+
+.slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--td-brand-color);
+  border-radius: 50%;
+  background: var(--mc-thumb);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+/* ===== 页面背景纹理（跟随设置） ===== */
+.app-bg-grid {
+  background-image: linear-gradient(var(--mc-pattern) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mc-pattern) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.app-bg-dots {
+  background-image: radial-gradient(var(--mc-pattern) 1.2px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+.app-bg-diagonal {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--mc-pattern) 0 1px,
+    transparent 1px 14px
+  );
+}
+
+/* ===== 浅色主题下媒体窗口与登录场景适配 ===== */
+[theme-mode="light"] .auth-scene {
+  background-color: #eaf1fb;
+}
+
+[theme-mode="light"] .mtitle {
+  background: #ffffff;
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+  color: #1d2129;
+}
+
+[theme-mode="light"] .mtitle .ctrl:hover {
+  background: #f2f3f5;
+  color: #1d2129;
+}
+
+[theme-mode="light"] .dwin {
+  background: #f3f5f8;
+  color: #1d2129;
+}
+
+[theme-mode="light"] .dwin__head,
+[theme-mode="light"] .dwin__foot {
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+  border-top-color: rgba(0, 0, 0, 0.08);
+  background: #ffffff;
+}
+
+[theme-mode="light"] .dtask {
+  border-color: rgba(0, 0, 0, 0.1);
+  background: #ffffff;
+}
+
+[theme-mode="light"] .dtask__badge {
+  background: #f2f3f5;
+  color: #4e5969;
+}
+
+[theme-mode="light"] .dtask__bar {
+  background: #e5e8ee;
+}
+
+[theme-mode="light"] .dwin__select,
+[theme-mode="light"] .icon-btn {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+  color: #1d2129;
+}
+
+[theme-mode="light"] .icon-btn:hover {
+  background: #f2f3f5;
+  color: #1d2129;
+}
+
+[theme-mode="light"] .dwin__foot,
+[theme-mode="light"] .dwin__select {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+  color: #1d2129;
+}
+
+[theme-mode="light"] .vcover {
+  background: #f0f2f5;
+}
+
+[theme-mode="light"] .ieditor {
+  background: #e9ecf1;
+}
+
+[theme-mode="light"] .ieditor .toolbar,
+[theme-mode="light"] .ieditor .statusbar {
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.08);
+  color: #1d2129;
+}
+
+[theme-mode="light"] .toolbar__sep {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+[theme-mode="light"] .tool {
+  color: #4e5969;
+}
+
+[theme-mode="light"] .tool:hover {
+  background: #f2f3f5;
+  color: #1d2129;
 }

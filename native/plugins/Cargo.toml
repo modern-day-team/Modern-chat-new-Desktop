@@ -10,5 +10,4 @@ crate-type = ["cdylib"]
 [dependencies]
 mc_abi = { path = "../mc_abi" }
 mcpg = { path = "../mcpg" }
-libloading = "0.8"
 serde_json = "1"

@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import logo from '../assets/logo.png'
-import { api, isAuthFailure, type SiteConfig, type TwofaResult } from '../api'
+import { api, isAuthFailure, type SiteConfig, type TwofaResult, type User } from '../api'
+import { t } from '../i18n'
 
 type Mode = 'login' | 'register'
 
-const emit = defineEmits<{ authenticated: [] }>()
+const emit = defineEmits<{ authenticated: [user: User] }>()
 
 const mode = ref<Mode>('login')
 const submitting = ref(false)
+const submittingName = computed(() =>
+  isLogin.value ? loginForm.username.trim() : (registerForm.nickname.trim() || registerForm.username.trim())
+)
 const notice = ref<{ text: string; error: boolean } | null>(null)
 const site = ref<SiteConfig | null>(null)
 
@@ -67,7 +71,7 @@ function startCooldown(seconds: number): void {
 async function sendEmailCode(): Promise<void> {
   const email = registerForm.email.trim()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = '请输入有效邮箱'
+    errors.email = t('auth.validation.emailRequired')
     return
   }
   delete errors.email
@@ -76,9 +80,9 @@ async function sendEmailCode(): Promise<void> {
   try {
     const res = await api.sendEmailCode(email)
     startCooldown(res.cooldownSeconds ?? 60)
-    notice.value = { text: '验证码已发送，请查收邮件（含垃圾箱）', error: false }
+    notice.value = { text: t('auth.codeSent'), error: false }
   } catch (err) {
-    notice.value = { text: err instanceof Error ? err.message : '验证码发送失败', error: true }
+    notice.value = { text: err instanceof Error ? err.message : t('auth.codeSendFailed'), error: true }
   } finally {
     sendingCode.value = false
   }
@@ -87,24 +91,24 @@ async function sendEmailCode(): Promise<void> {
 function validate(): boolean {
   clearErrors()
   const form = isLogin.value ? loginForm : registerForm
-  if (!form.username.trim()) errors.username = '请输入用户名'
+  if (!form.username.trim()) errors.username = t('auth.validation.usernameRequired')
   if (!form.password) {
-    errors.password = '请输入密码'
+    errors.password = t('auth.validation.passwordRequired')
   } else if (form.password.length < 6) {
-    errors.password = '密码至少 6 位'
+    errors.password = t('auth.validation.passwordMin')
   }
   if (!isLogin.value) {
-    if (!registerForm.nickname.trim()) errors.nickname = '请输入昵称'
+    if (!registerForm.nickname.trim()) errors.nickname = t('auth.validation.nicknameRequired')
     if (needEmail.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerForm.email.trim())) {
-      errors.email = '请输入有效邮箱'
+      errors.email = t('auth.validation.emailRequired')
     }
     if (needEmailVerify.value && !/^\d{6}$/.test(registerForm.emailCode.trim())) {
-      errors.emailCode = '请输入邮件中的 6 位验证码'
+      errors.emailCode = t('auth.validation.codeRequired')
     }
     if (needInvite.value && !registerForm.inviteCode.trim()) {
-      errors.inviteCode = '请输入邀请码'
+      errors.inviteCode = t('auth.inviteCode')
     }
-    if (registerForm.confirm !== registerForm.password) errors.confirm = '两次输入的密码不一致'
+    if (registerForm.confirm !== registerForm.password) errors.confirm = t('auth.validation.confirmMismatch')
   }
   return Object.keys(errors).length === 0
 }
@@ -113,16 +117,18 @@ async function submit(): Promise<void> {
   if (submitting.value || !validate()) return
   submitting.value = true
   notice.value = null
+  let user: User | null = null
   try {
     if (isLogin.value) {
       const res = await api.login(loginForm.username.trim(), loginForm.password)
       if ('twofa' in res) {
         notice.value = {
-          text: `该账号已开启两步验证（${(res as TwofaResult).method === 'app' ? '验证器应用' : '邮箱验证码'}），桌面端暂未支持`,
+          text: t('desktop.twofaUnsupported', { method: (res as TwofaResult).method === 'app' ? t('auth.twofaMethodApp') : t('auth.twofaMethodEmail') }),
           error: true
         }
         return
       }
+      user = res.user
       await apiBridge.setSession({ token: res.token, user: res.user as unknown as Record<string, unknown> })
     } else {
       const res = await api.register({
@@ -133,14 +139,15 @@ async function submit(): Promise<void> {
         ...(needEmailVerify.value ? { emailCode: registerForm.emailCode.trim() } : {}),
         ...(needInvite.value ? { inviteCode: registerForm.inviteCode.trim() } : {})
       })
+      user = res.user
       await apiBridge.setSession({ token: res.token, user: res.user as unknown as Record<string, unknown> })
     }
-    emit('authenticated')
+    if (user) emit('authenticated', user)
   } catch (err) {
     if (isAuthFailure(err)) {
       await apiBridge.setSession(null)
     }
-    notice.value = { text: err instanceof Error ? err.message : '操作失败，请稍后重试', error: true }
+    notice.value = { text: err instanceof Error ? err.message : t('auth.opFailed'), error: true }
   } finally {
     submitting.value = false
   }
@@ -155,9 +162,13 @@ async function submit(): Promise<void> {
         <span class="auth-card__product">{{ site?.name || apiBridge.appNameEn }}</span>
       </div>
 
-      <h1 class="auth-card__title">{{ isLogin ? '登录你的账号' : '创建你的账号' }}</h1>
+      <h1 class="auth-card__title">{{ isLogin ? t('auth.loginTitle') : t('auth.registerTitle') }}</h1>
 
-      <p v-if="notice" class="auth-card__notice" :class="{ 'is-error': notice.error }">
+      <p v-if="submitting" class="auth-card__notice is-loading">
+        <i class="auth-card__spinner" aria-hidden="true" />
+        {{ t('desktop.signingInTo', { name: submittingName }) }}
+      </p>
+      <p v-else-if="notice" class="auth-card__notice" :class="{ 'is-error': notice.error }">
         {{ notice.text }}
       </p>
 
@@ -174,7 +185,7 @@ async function submit(): Promise<void> {
               type="text"
               autocomplete="username"
               maxlength="20"
-              placeholder="用户名"
+              :placeholder="t('auth.username')"
             />
             <input
               v-model="registerForm.username"
@@ -182,7 +193,7 @@ async function submit(): Promise<void> {
               type="text"
               autocomplete="username"
               maxlength="20"
-              placeholder="用户名"
+              :placeholder="t('auth.username')"
             />
           </div>
           <span v-if="errors.username" class="field__error">{{ errors.username }}</span>
@@ -195,7 +206,7 @@ async function submit(): Promise<void> {
                 <path d="M4 18c0-3.2 3.6-5.5 8-5.5s8 2.3 8 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
                 <rect x="8" y="4" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.6" />
               </svg>
-              <input v-model="registerForm.nickname" type="text" maxlength="24" placeholder="昵称（别人看到的名字）" />
+              <input v-model="registerForm.nickname" type="text" maxlength="24" :placeholder="t('auth.nickname')" />
             </div>
             <span v-if="errors.nickname" class="field__error">{{ errors.nickname }}</span>
           </div>
@@ -206,7 +217,7 @@ async function submit(): Promise<void> {
                 <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.6" />
                 <path d="m4 7 8 6 8-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
-              <input v-model="registerForm.email" type="email" placeholder="邮箱" />
+              <input v-model="registerForm.email" type="email" :placeholder="t('auth.email')" />
             </div>
             <span v-if="errors.email" class="field__error">{{ errors.email }}</span>
           </div>
@@ -214,7 +225,7 @@ async function submit(): Promise<void> {
           <div v-if="needEmailVerify" class="field" :class="{ 'is-invalid': errors.emailCode }">
             <div class="code-row">
               <div class="field__box">
-                <input v-model="registerForm.emailCode" type="text" maxlength="6" placeholder="邮箱验证码" />
+                <input v-model="registerForm.emailCode" type="text" maxlength="6" :placeholder="t('auth.emailCode')" />
               </div>
               <button
                 type="button"
@@ -222,7 +233,7 @@ async function submit(): Promise<void> {
                 :disabled="sendingCode || cooldown > 0"
                 @click="sendEmailCode"
               >
-                {{ cooldown > 0 ? `${cooldown}s 后重发` : sendingCode ? '发送中…' : '发送验证码' }}
+                {{ cooldown > 0 ? t('auth.resendIn', { n: cooldown }) : sendingCode ? t('desktop.sendingCode') : t('auth.sendCode') }}
               </button>
             </div>
             <span v-if="errors.emailCode" class="field__error">{{ errors.emailCode }}</span>
@@ -230,7 +241,7 @@ async function submit(): Promise<void> {
 
           <div v-if="needInvite" class="field" :class="{ 'is-invalid': errors.inviteCode }">
             <div class="field__box">
-              <input v-model="registerForm.inviteCode" type="text" placeholder="邀请码" />
+              <input v-model="registerForm.inviteCode" type="text" :placeholder="t('auth.inviteCode')" />
             </div>
             <span v-if="errors.inviteCode" class="field__error">{{ errors.inviteCode }}</span>
           </div>
@@ -247,18 +258,18 @@ async function submit(): Promise<void> {
               v-if="isLogin"
               type="password"
               autocomplete="current-password"
-              placeholder="密码"
+              :placeholder="t('auth.password')"
             />
             <input
               v-model="registerForm.password"
               v-else
               type="password"
               autocomplete="new-password"
-              placeholder="密码"
+              :placeholder="t('auth.password')"
             />
           </div>
           <span v-if="errors.password" class="field__error">{{ errors.password }}</span>
-          <p v-if="!isLogin" class="auth-card__help">至少 6 位，建议混合字母与数字</p>
+          <p v-if="!isLogin" class="auth-card__help">{{ t('auth.passwordHelp') }}</p>
         </div>
 
         <template v-if="!isLogin">
@@ -268,25 +279,25 @@ async function submit(): Promise<void> {
                 <rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.6" />
                 <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
               </svg>
-              <input v-model="registerForm.confirm" type="password" autocomplete="new-password" placeholder="确认密码" />
+              <input v-model="registerForm.confirm" type="password" autocomplete="new-password" :placeholder="t('auth.confirmPassword')" />
             </div>
             <span v-if="errors.confirm" class="field__error">{{ errors.confirm }}</span>
           </div>
         </template>
 
         <button class="auth-card__submit" type="submit" :disabled="submitting">
-          {{ submitting ? '请稍候…' : isLogin ? '登录' : '创建账号并进入' }}
+          {{ submitting ? t('common.loading') : isLogin ? t('auth.actionLogin') : t('auth.actionRegister') }}
         </button>
       </form>
 
       <div class="auth-card__links">
         <template v-if="isLogin">
-          <span>忘记密码？</span>
-          <button v-if="site?.allowRegister !== false" type="button" class="link-btn" @click="switchMode('register')">注册账号</button>
+          <span>{{ t('auth.forgot') }}</span>
+          <button v-if="site?.allowRegister !== false" type="button" class="link-btn" @click="switchMode('register')">{{ t('auth.signupLink') }}</button>
         </template>
         <template v-else>
-          <span>已有账号？</span>
-          <button type="button" class="link-btn" @click="switchMode('login')">立即登录</button>
+          <span>{{ t('auth.haveAccount') }}</span>
+          <button type="button" class="link-btn" @click="switchMode('login')">{{ t('auth.loginLink') }}</button>
         </template>
       </div>
     </div>
@@ -366,6 +377,24 @@ async function submit(): Promise<void> {
   border-color: #f66464;
   background: #f664641a;
 }
+.auth-card__notice.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--td-brand-color);
+  border-color: var(--td-brand-color);
+  background: var(--brand-soft);
+}
+.auth-card__spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .auth-card__form {
   display: flex;

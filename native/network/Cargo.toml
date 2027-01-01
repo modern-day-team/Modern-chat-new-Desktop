@@ -10,5 +10,6 @@ crate-type = ["cdylib"]
 [dependencies]
 mc_abi = { path = "../mc_abi" }
 serde_json = "1"
+base64 = "0.22"
 ureq = { version = "2.12", default-features = true }
 tungstenite = { version = "0.26", default-features = false, features = ["rustls-tls-webpki-roots", "handshake"] }

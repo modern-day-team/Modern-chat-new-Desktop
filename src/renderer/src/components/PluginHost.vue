@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { PluginManifest } from '../env.d'
 
@@ -73,7 +74,7 @@ window.addEventListener('message', async (ev) => {
       };
       const mount = mod.mount || (mod.default && mod.default.mount);
       if (typeof mount === 'function') await mount(document.getElementById('root'), api);
-      else document.getElementById('root').textContent = '插件缺少 mount(container, api) 入口';
+      else document.getElementById('root').textContent = '__PLUGIN_NO_ENTRY__';
       if (d.replaceJs) {
         const rep = await loadModule(d.replaceJs);
         if (typeof rep.mount === 'function') await rep.mount(document.getElementById('root'), api);
@@ -92,6 +93,7 @@ const srcdoc = computed(() =>
   BOOTSTRAP
     .replace('__PLUGIN_ID__', props.plugin.id)
     .replace('__ALLOWED_VARS__', JSON.stringify(props.plugin.render?.vars ?? []))
+    .replace('__PLUGIN_NO_ENTRY__', t('desktop.pluginNoEntry'))
 )
 
 function boot() {
@@ -117,7 +119,7 @@ onMounted(async () => {
     } else if (data.type === 'toast') {
       message.value = String(data.payload ?? '')
     } else if (data.type === 'error') {
-      message.value = `插件加载失败：${data.payload}`
+      message.value = t('desktop.pluginLoadFailed', { msg: String(data.payload ?? '') })
     } else if (data.type === 'vars:request') {
       const names = Array.isArray(data.payload) ? data.payload.map(String) : []
       const values = await window.modernChat.pluginRenderVars(props.plugin.id, names)
@@ -125,7 +127,7 @@ onMounted(async () => {
         { type: 'plugin:vars-result', id: props.plugin.id, payload: values },
         '*'
       )
-      message.value = `渲染变量：${JSON.stringify(values)}（非白名单或未授权均为 null）`
+      message.value = t('desktop.pluginVars', { vars: JSON.stringify(values) })
     } else if (data.type === 'data:get') {
       const { targetId, dllName, seq } = data.payload ?? {}
       const res = await window.modernChat.pluginDataGet(targetId || props.plugin.id, props.plugin.id, dllName)
@@ -133,11 +135,11 @@ onMounted(async () => {
         { type: 'plugin:data-result', id: props.plugin.id, seq, payload: res.status === 200 ? res.data : res.error },
         '*'
       )
-      if (res.status === 401) message.value = res.error ?? '401 Unauthorized：数据空间访问被拒绝'
+      if (res.status === 401) message.value = res.error ?? t('desktop.pluginDenied')
     } else if (data.type === 'data:set') {
       const { value, targetId, dllName } = data.payload ?? {}
       const res = await window.modernChat.pluginDataSet(targetId || props.plugin.id, props.plugin.id, JSON.stringify(value), dllName)
-      if (res.status === 401) message.value = res.error ?? '401 Unauthorized：数据空间访问被拒绝'
+      if (res.status === 401) message.value = res.error ?? t('desktop.pluginDenied')
     } else if (data.type === 'external:urls') {
       const { urls, seq } = data.payload ?? {}
       const allowed = await window.modernChat.pluginConfirmExternalUrls(props.plugin.id, urls || [])
@@ -145,7 +147,7 @@ onMounted(async () => {
         { type: 'plugin:external-urls-result', id: props.plugin.id, seq, payload: allowed },
         '*'
       )
-      if (!allowed) message.value = '用户拒绝外部 URL 解析，已阻止'
+      if (!allowed) message.value = t('desktop.pluginExternalDenied')
     } else if (data.type === 'native:call') {
       const { method, args } = data.payload ?? {}
       const result = await window.modernChat.pluginNativeCall(
@@ -157,13 +159,13 @@ onMounted(async () => {
     } else if (data.type === 'sensitive') {
       const allowed = await window.modernChat.pluginConfirmSensitive(
         props.plugin.id,
-        String(data.payload ?? '敏感数据')
+        String(data.payload ?? t('desktop.sensitiveData'))
       )
       iframeRef.value?.contentWindow?.postMessage(
         { type: 'plugin:sensitive-result', id: props.plugin.id, payload: allowed },
         '*'
       )
-      if (!allowed) message.value = '用户拒绝授权，插件无法访问核心数据'
+      if (!allowed) message.value = t('desktop.pluginSensitiveDenied')
     }
   }
   window.addEventListener('message', handler)
@@ -180,7 +182,7 @@ onMounted(async () => {
   replaceCss = rcss
   replaceJs = rjs
   if (!source && !rjs) {
-    message.value = '插件前端入口缺失'
+    message.value = t('desktop.pluginNoEntry')
     return
   }
   boot()

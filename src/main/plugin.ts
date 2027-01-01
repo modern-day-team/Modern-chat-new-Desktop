@@ -61,9 +61,17 @@ export function registerPluginHandlers(): void {
     ? join(process.resourcesPath, 'native', 'plugins.dll')
     : join(app.getAppPath(), 'native', 'target', 'release', 'plugins.dll')
 
+  const hostPath = app.isPackaged
+    ? join(process.resourcesPath, 'native', 'plugin-host.exe')
+    : join(app.getAppPath(), 'native', 'target', 'release', 'plugin-host.exe')
+
   let lib: ReturnType<typeof koffi.load>
   try {
     lib = koffi.load(dllPath)
+    const set_host = lib.func('plugins_set_host_path', 'int', ['const char *'])
+    if (set_host(hostPath) !== 0) {
+      console.warn('[Modern Chat] plugin-host 运行时未就绪:', hostPath)
+    }
   } catch (err) {
     console.warn('[Modern Chat] plugins.dll 加载失败:', err)
     return
@@ -77,6 +85,7 @@ export function registerPluginHandlers(): void {
   const plugins_native_load = lib.func('plugins_native_load', 'int', ['const char *', 'const char *', 'char *', 'int'])
   const plugins_native_call = lib.func('plugins_native_call', 'int', ['const char *', 'const char *', 'const char *', 'char *', 'int'])
   const plugins_render_vars = lib.func('plugins_render_vars', 'int', ['const char *', 'const char *', 'char *', 'int'])
+  const plugins_native_unload = lib.func('plugins_native_unload', 'int', ['const char *'])
 
   const callOut = (fn: (...args: unknown[]) => number, ...args: unknown[]): string => {
     const buf = Buffer.alloc(OUT_CAPACITY)
@@ -175,6 +184,7 @@ export function registerPluginHandlers(): void {
   })
 
   ipcMain.handle('plugin:remove', (_event, id: string) => {
+    plugins_native_unload(id)
     plugins_remove(pluginsDir(), id)
     return { ok: true, plugins: loadList() }
   })
