@@ -1,6 +1,6 @@
 {
   "name": "modern-chat-desktop",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Modern Chat 桌面版 (Modern Chat Desktop) - Electron + Vue3 + TypeScript + Rust core DLL",
   "main": "dist-electron/main/index.js",
   "author": "",
@@ -10,7 +10,8 @@
     "build": "vite build && tsc -p tsconfig.node.json",
     "build:native": "cargo build --manifest-path native/Cargo.toml --release",
     "pack:plugin": "cargo run --manifest-path native/Cargo.toml --release --bin mcpg-pack -- pack",
-    "build:win": "npm run build:native && npm run build && electron-builder --win"
+    "build:win": "npm run build:native && npm run build && electron-builder --win && node scripts/package.mjs --platform=Windows --arch=x64",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "koffi": "^2.9.0",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@vitejs/plugin-vue": "^5.2.1",
+    "7zip-bin": "^5.2.0",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "typescript": "^5.7.2",
@@ -36,23 +38,47 @@
       "dist/**/*",
       "dist-electron/**/*",
       "assets/icon.ico",
+      "assets/icon.png",
       "package.json"
     ],
-    "extraResources": [
-      { "from": "native/target/release/core.dll", "to": "native/core.dll" },
-      { "from": "native/target/release/network.dll", "to": "native/network.dll" },
-      { "from": "native/target/release/file_storage.dll", "to": "native/file_storage.dll" },
-      { "from": "native/target/release/setting.dll", "to": "native/setting.dll" },
-      { "from": "native/target/release/plugins.dll", "to": "native/plugins.dll" },
-      { "from": "native/target/release/plugin-host.exe", "to": "native/plugin-host.exe" }
-    ],
+    "artifactName": "Modern-Chat-Desktop-${version}-${arch}.${ext}",
     "win": {
       "icon": "assets/icon.ico",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        }
+      "target": ["nsis"],
+      "extraResources": [
+        { "from": "native/target/release/core.dll", "to": "native/core.dll" },
+        { "from": "native/target/release/network.dll", "to": "native/network.dll" },
+        { "from": "native/target/release/file_storage.dll", "to": "native/file_storage.dll" },
+        { "from": "native/target/release/setting.dll", "to": "native/setting.dll" },
+        { "from": "native/target/release/plugins.dll", "to": "native/plugins.dll" },
+        { "from": "native/target/release/plugin-host.exe", "to": "native/plugin-host.exe" }
+      ]
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Social",
+      "maintainer": "Modern Chat Team <modern-day-team@users.noreply.github.com>",
+      "target": ["AppImage"],
+      "extraResources": [
+        { "from": "native/target/release/libcore.so", "to": "native/libcore.so" },
+        { "from": "native/target/release/libnetwork.so", "to": "native/libnetwork.so" },
+        { "from": "native/target/release/libfile_storage.so", "to": "native/libfile_storage.so" },
+        { "from": "native/target/release/libsetting.so", "to": "native/libsetting.so" },
+        { "from": "native/target/release/libplugins.so", "to": "native/libplugins.so" },
+        { "from": "native/target/release/plugin-host", "to": "native/plugin-host" }
+      ]
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.social-networking",
+      "target": ["dmg"],
+      "extraResources": [
+        { "from": "native/target/release/libcore.dylib", "to": "native/libcore.dylib" },
+        { "from": "native/target/release/libnetwork.dylib", "to": "native/libnetwork.dylib" },
+        { "from": "native/target/release/libfile_storage.dylib", "to": "native/libfile_storage.dylib" },
+        { "from": "native/target/release/libsetting.dylib", "to": "native/libsetting.dylib" },
+        { "from": "native/target/release/libplugins.dylib", "to": "native/libplugins.dylib" },
+        { "from": "native/target/release/plugin-host", "to": "native/plugin-host" }
       ]
     }
   }

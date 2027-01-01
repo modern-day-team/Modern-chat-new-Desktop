@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::ffi::c_char;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-static VERSION: &[u8] = b"0.0.1\0";
+static VERSION: &[u8] = b"0.1.0\0";
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 #[no_mangle]

@@ -2,6 +2,7 @@ import { app, dialog, ipcMain } from 'electron'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import koffi from 'koffi'
+import { nativeBaseDir, nativeHostName, nativeLibName } from './native-paths'
 
 export interface PluginManifest {
   id: string
@@ -57,13 +58,9 @@ const CORE_DATA_MARKERS = [
 ]
 
 export function registerPluginHandlers(): void {
-  const dllPath = app.isPackaged
-    ? join(process.resourcesPath, 'native', 'plugins.dll')
-    : join(app.getAppPath(), 'native', 'target', 'release', 'plugins.dll')
-
-  const hostPath = app.isPackaged
-    ? join(process.resourcesPath, 'native', 'plugin-host.exe')
-    : join(app.getAppPath(), 'native', 'target', 'release', 'plugin-host.exe')
+  const base = nativeBaseDir()
+  const dllPath = join(base, nativeLibName('plugins'))
+  const hostPath = join(base, nativeHostName())
 
   let lib: ReturnType<typeof koffi.load>
   try {

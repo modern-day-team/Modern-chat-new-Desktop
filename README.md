@@ -1,6 +1,6 @@
 # Modern Chat 桌面版 · Modern Chat Desktop
 
-版本：**V0.0.1**  
+版本：**V0.1.0**  
 技术栈：Electron + Vue 3 + TypeScript + CSS + Rust（cdylib 内核 DLL）
 
 ---
@@ -13,13 +13,34 @@ npm run build:native   # 编译 Rust DLL
 npm run dev            # 同时启动 Vite 与 Electron 窗口
 ```
 
-打包 Windows 安装包：
+打包 Windows 安装包（同时生成规范命名的可执行包与 7z）：
 
 ```bash
 npm run build:win
 ```
 
 > 国内环境已通过 `.npmrc` 配置 Electron 镜像；若 Rust 依赖下载慢，本机 Cargo 已配置 rsproxy 镜像。
+
+### 全自动打包器
+
+`.github/workflows/build.yml` 会自动构建 6 个平台/架构组合：
+
+| 系统 | x86_64 | arm64 |
+| --- | --- | --- |
+| Linux | AppImage | AppImage |
+| Windows | NSIS 安装包 | NSIS 安装包 |
+| macOS | DMG | DMG |
+
+每个组合都会产出**直接可执行包**与**同名 `.7z`**（内含解压即用的程序目录），命名遵循：
+
+```
+Modern-chat-Desktop_{系统}_{架构}_{版本}
+例如：Modern-chat-Desktop_Windows_x86_64_V0.1.0.exe / .7z
+      Modern-chat-Desktop_Linux_arm64_V0.1.0.AppImage / .7z
+      Modern-chat-Desktop_macOS_x86_64_V0.1.0.dmg / .7z
+```
+
+触发方式：推送 `V*` 标签，或在 GitHub Actions 中手动运行 `Build Modern Chat Desktop`（自动创建 Release 并附带全部 12 个产物）。本地单平台可用 `npm run build:win`，`scripts/package.mjs` 负责统一重命名与生成 7z。
 
 **登录说明**：登录/注册/会话列表/消息获取/实时收发均接入线上服务端 `https://newchat.modern-chat.top/api/` 与 `/ws`。注册页会按 `/api/site` 动态显示邮箱与邮箱验证码字段。
 
@@ -80,7 +101,7 @@ Vue3 + TS + CSS 渲染层（src/renderer/）
 {
   "id": "hello-plugin",
   "name": "Hello Plugin",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "示例插件",
   "permissions": [],
   "entry": {

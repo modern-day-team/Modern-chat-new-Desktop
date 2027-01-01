@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { app } from 'electron'
 import koffi from 'koffi'
+import { nativeBaseDir, nativeLibName } from './native-paths'
 
 export interface ApiRequest {
   method: string
@@ -69,15 +69,13 @@ function outCall(fn: (...args: unknown[]) => number, ...args: unknown[]): string
  */
 export function loadCore(): CoreApi | null {
   if (cachedCore) return cachedCore
-  const base = app.isPackaged
-    ? join(process.resourcesPath, 'native')
-    : join(app.getAppPath(), 'native', 'target', 'release')
+  const base = nativeBaseDir()
 
   try {
-    const coreLib = koffi.load(join(base, 'core.dll'))
-    const netLib = koffi.load(join(base, 'network.dll'))
-    const fsLib = koffi.load(join(base, 'file_storage.dll'))
-    const stLib = koffi.load(join(base, 'setting.dll'))
+    const coreLib = koffi.load(join(base, nativeLibName('core')))
+    const netLib = koffi.load(join(base, nativeLibName('network')))
+    const fsLib = koffi.load(join(base, nativeLibName('file_storage')))
+    const stLib = koffi.load(join(base, nativeLibName('setting')))
 
     const core_version = coreLib.func('core_version', 'const char *', [])
     const core_init = coreLib.func('core_init', 'int', [])

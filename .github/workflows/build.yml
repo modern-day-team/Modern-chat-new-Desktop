@@ -1,0 +1,146 @@
+name: Build Modern Chat Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '创建 GitHub Release 并附带全部平台的可执行包与 7z'
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'V*'
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux-x86_64
+            os: ubuntu-24.04
+            platform: linux
+            arch: x64
+            display: Linux
+            arch_out: x86_64
+            args: -c.linux.target=AppImage
+          - name: Linux-arm64
+            os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+            display: Linux
+            arch_out: arm64
+            args: -c.linux.target=AppImage
+          - name: Windows-x86_64
+            os: windows-2025
+            platform: win
+            arch: x64
+            display: Windows
+            arch_out: x86_64
+          - name: Windows-arm64
+            os: windows-11-arm
+            platform: win
+            arch: arm64
+            display: Windows
+            arch_out: arm64
+          - name: macOS-x86_64
+            os: macos-15-intel
+            platform: mac
+            arch: x64
+            display: macOS
+            arch_out: x86_64
+          - name: macOS-arm64
+            os: macos-15-intel
+            platform: mac
+            arch: arm64
+            display: macOS
+            arch_out: arm64
+            rust_target: aarch64-apple-darwin
+
+    steps:
+      - name: Checkout (SHA-256 repository)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256 -b main
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"
+          REF="${{ github.ref_name }}"
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "+refs/tags/${REF}:refs/tags/${REF}"
+            git checkout -f "refs/tags/${REF}"
+          else
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "+refs/heads/${REF}:refs/remotes/origin/${REF}"
+            git checkout -f FETCH_HEAD
+          fi
+          git remote set-url origin "https://github.com/${{ github.repository }}"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target || '' }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build native libraries
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.rust_target }}" ]; then
+            cargo build --manifest-path native/Cargo.toml --release --target "${{ matrix.rust_target }}"
+            mkdir -p native/target/release
+            cp "native/target/${{ matrix.rust_target }}/release/"lib*.dylib native/target/release/
+            cp "native/target/${{ matrix.rust_target }}/release/plugin-host" native/target/release/
+          else
+            npm run build:native
+          fi
+
+      - name: Build frontend and main process
+        run: npm run build
+
+      - name: Package executable
+        run: npx electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never ${{ matrix.args }}
+
+      - name: Normalize name and create 7z
+        run: node scripts/package.mjs --platform=${{ matrix.display }} --arch=${{ matrix.arch_out }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist-packages/*
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.publish_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('V0.1.0-build-{0}', github.run_number) }}
+          name: Modern Chat Desktop ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('V0.1.0-build-{0}', github.run_number) }}
+          generate_release_notes: true
+          files: release-assets/*

@@ -120,7 +120,7 @@ const pluginLoading = ref(false)
 const installAction = ref<{ kind: 'reload' | 'restart'; name: string } | null>(null)
 
 // ===== 关于 =====
-const clientVersion = '0.0.1'
+const clientVersion = '0.1.0'
 const serverVersion = ref('—')
 const siteConfig = ref<SiteConfig | null>(null)
 const copied = ref(false)

@@ -37,7 +37,7 @@ export interface DownloadTask {
 contextBridge.exposeInMainWorld('modernChat', {
   appNameZh: 'Modern Chat 桌面版',
   appNameEn: 'Modern Chat Desktop',
-  version: '0.0.1',
+  version: '0.1.0',
   coreVersion: () => ipcRenderer.invoke('core:version'),
   coreInit: () => ipcRenderer.invoke('core:init'),
   minimize: () => ipcRenderer.invoke('window:minimize'),

@@ -14,6 +14,7 @@ plugin-builder/
 dist/
 dist-electron/
 release/
+dist-packages/
 native/target/
 native/*/target/
 *.log
