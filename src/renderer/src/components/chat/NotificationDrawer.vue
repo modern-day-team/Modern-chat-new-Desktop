@@ -53,7 +53,7 @@ function convName(c: Conversation): string {
 
 async function openMention(c: Conversation): Promise<void> {
   emit('openChat', c.id)
-  try { await api.readConversation(c.id) } catch { /* 忽略已读失败 */ }
+  try { await api.readConversation(c.id, c.lastMessageId ?? undefined) } catch { /* 忽略已读失败 */ }
   emit('changed')
 }
 

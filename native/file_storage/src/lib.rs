@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const VERSION: &[u8] = b"0.1.0\0";
+const VERSION: &[u8] = b"0.2.0\0";
 static STORAGE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn safe_path(name: &str) -> Option<PathBuf> {

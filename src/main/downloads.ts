@@ -1,7 +1,8 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
-import { closeSync, existsSync, openSync, readSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { cacheMedia, cachedFile, normalizeMediaUrl } from './media-cache'
+import { loadCore } from './core'
 
 export interface DownloadTask {
   id: string
@@ -20,6 +21,16 @@ export interface DownloadTask {
 const tasks = new Map<string, DownloadTask>()
 const downloadWindows = new Set<BrowserWindow>()
 let seq = 0
+
+/** 设置页配置的默认下载目录；空串表示每次手动选择。 */
+function getDefaultDownloadDir(): string {
+  try {
+    const prefs = loadCore()?.loadSettings()?.appPrefs as { downloadDir?: unknown } | undefined
+    return typeof prefs?.downloadDir === 'string' ? prefs.downloadDir.trim() : ''
+  } catch {
+    return ''
+  }
+}
 
 function broadcast(channel: string, payload: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -143,6 +154,9 @@ function createTask(payload: { url?: string; name?: string; dataUrl?: string }):
   tasks.set(id, task)
   broadcast('download:update', [...tasks.values()])
   openDownloadWindow(id)
+  // 已设置默认下载目录时直接开始下载，不再要求每次选目录
+  const defaultDir = getDefaultDownloadDir()
+  if (defaultDir) void startTask(id, defaultDir)
   return task
 }
 
@@ -156,6 +170,7 @@ async function startTask(id: string, targetDir: string): Promise<void> {
   broadcast('download:update', [...tasks.values()])
 
   try {
+    if (!existsSync(targetDir)) mkdirSync(targetDir, { recursive: true })
     if (!task.localFile && task.url) {
       const local = await cacheMedia(task.url)
       if (local) {
@@ -197,11 +212,26 @@ export function registerDownloadHandlers(): void {
 
   ipcMain.handle('download:list', () => [...tasks.values()])
 
+  ipcMain.handle('download:pick-default-dir', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const opt = {
+      title: '选择默认下载目录',
+      defaultPath: getDefaultDownloadDir() || undefined,
+      properties: ['openDirectory' as const]
+    }
+    const picked = win ? await dialog.showOpenDialog(win, opt) : await dialog.showOpenDialog(opt)
+    if (picked.canceled || !picked.filePaths.length) return ''
+    return picked.filePaths[0]
+  })
+
   ipcMain.handle('download:choose-dir', async (event, id: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    const picked = win
-      ? await dialog.showOpenDialog(win, { title: '选择下载目录', properties: ['openDirectory'] })
-      : await dialog.showOpenDialog({ title: '选择下载目录', properties: ['openDirectory'] })
+    const opt = {
+      title: '选择下载目录',
+      defaultPath: getDefaultDownloadDir() || undefined,
+      properties: ['openDirectory' as const]
+    }
+    const picked = win ? await dialog.showOpenDialog(win, opt) : await dialog.showOpenDialog(opt)
     if (picked.canceled || !picked.filePaths.length) return ''
     const dir = picked.filePaths[0]
     await startTask(id, dir)

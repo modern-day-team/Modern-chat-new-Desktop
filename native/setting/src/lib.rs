@@ -3,7 +3,7 @@ use serde_json::{json, Map, Value};
 use std::ffi::c_char;
 use std::sync::Mutex;
 
-const VERSION: &[u8] = b"0.1.0\0";
+const VERSION: &[u8] = b"0.2.0\0";
 const DEFAULT_API_BASE: &str = "https://newchat.modern-chat.top/api";
 const DEFAULT_TIMEOUT: i32 = 15;
 
@@ -40,7 +40,7 @@ pub extern "C" fn setting_client_headers(out: *mut c_char, cap: i32) -> i32 {
     let headers = json!({
         "X-Client-Platform": "desktop",
         "X-Client-Type": "modern-chat-electron",
-        "X-Client-Version": "0.1.0"
+        "X-Client-Version": "0.2.0"
     });
     unsafe { write_output(&headers.to_string(), out, cap) }
 }

@@ -1,6 +1,6 @@
 {
   "name": "modern-chat-desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Modern Chat 桌面版 (Modern Chat Desktop) - Electron + Vue3 + TypeScript + Rust core DLL",
   "main": "dist-electron/main/index.js",
   "author": "",
@@ -53,6 +53,17 @@
         { "from": "native/target/release/plugins.dll", "to": "native/plugins.dll" },
         { "from": "native/target/release/plugin-host.exe", "to": "native/plugin-host.exe" }
       ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Modern Chat Desktop",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     },
     "linux": {
       "icon": "assets/icon.png",

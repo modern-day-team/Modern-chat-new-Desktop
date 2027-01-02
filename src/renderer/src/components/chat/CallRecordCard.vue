@@ -54,12 +54,16 @@ const duration = computed(() => formatCallDuration(props.record.seconds))
   background: var(--td-bg-color-container-hover);
   border-color: var(--td-brand-color);
 }
+/* 自己发出的通话卡片：与蓝色文字气泡同底色，深浅主题下都保持白字高对比 */
 .callcard.is-light {
-  background: #ffffff26;
-  border-color: #ffffff40;
+  background: var(--td-brand-color);
+  border-color: var(--td-brand-color);
   color: #fff;
 }
-.callcard.is-light:hover { background: #ffffff38; }
+.callcard.is-light:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
 
 .callcard__icon {
   width: 36px;
@@ -90,5 +94,5 @@ const duration = computed(() => formatCallDuration(props.record.seconds))
 }
 .callcard__duration { font-size: 12px; color: var(--mc-text-faint); }
 .callcard.is-light .callcard__route,
-.callcard.is-light .callcard__duration { color: #ffffffcc; }
+.callcard.is-light .callcard__duration { color: rgba(255, 255, 255, 0.82); }
 </style>

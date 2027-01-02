@@ -328,10 +328,12 @@ export const api = {
   members: (conversationId: number) => request<MemberView[]>(`/conversations/${conversationId}/members`),
   messages: (conversationId: number, query: { beforeId?: number; limit?: number } = {}) =>
     request<MessagesPage>(`/conversations/${conversationId}/messages`, { query }),
-  readConversation: (conversationId: number, messageId?: number) =>
+  readCursors: (conversationId: number) =>
+    request<{ cursors?: Record<string, number> }>(`/conversations/${conversationId}/read-cursors`),
+  readConversation: (conversationId: number, upToId?: number) =>
     request<unknown>(`/conversations/${conversationId}/read`, {
       method: 'POST',
-      body: messageId ? { messageId } : {}
+      body: upToId ? { upToId } : {}
     }),
 
   // ===== 设置页：账号 / 安全 / 设备 =====
@@ -379,7 +381,25 @@ export const api = {
   favoriteMessage: (messageId: number) =>
     request<{ ok: true }>(`/messages/${messageId}/favorite`, { method: 'PUT' }),
   unfavoriteMessage: (messageId: number) =>
-    request<{ ok: true }>(`/messages/${messageId}/favorite`, { method: 'DELETE' })
+    request<{ ok: true }>(`/messages/${messageId}/favorite`, { method: 'DELETE' }),
+
+  // ===== 语音通话 =====
+  callConfig: () =>
+    request<{
+      enabled?: boolean
+      iceServers?: Array<{ urls: string | string[]; username?: string; credential?: string }>
+      forceRelay?: boolean
+      forceRelayUnavailable?: boolean
+      forceRelayReason?: string
+      sfuUrl?: string
+    }>('/call/config'),
+  callQuota: () =>
+    request<{
+      exempt?: boolean
+      voice?: { limitMinutes: number; usedSeconds: number; remainingSeconds: number; unlimited: boolean }
+    }>('/call/quota'),
+  reportCallUsage: (seconds: number, mediaType: 'audio' | 'video' = 'audio') =>
+    request<{ ok: true }>('/call/usage', { method: 'POST', body: { seconds, mediaType } })
 }
 
 export function isAuthFailure(err: unknown): boolean {

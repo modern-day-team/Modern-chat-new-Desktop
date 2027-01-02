@@ -8,11 +8,12 @@ import NotificationDrawer from '../components/chat/NotificationDrawer.vue'
 import FavoriteDrawer from '../components/chat/FavoriteDrawer.vue'
 import MessagePane from '../components/chat/MessagePane.vue'
 import { api, isAuthFailure, type Conversation, type MemberView, type User } from '../api'
-import { e2ee } from '../api/e2ee'
+import { e2ee, isEncrypted } from '../api/e2ee'
 import { parseFrame } from '../api/ws'
 import { t } from '../i18n'
 import { getAppPrefs } from '../api/preferences'
-import { onDecryptedPreview, prefetchMessages, type PreviewUpdate } from '../api/messageCache'
+import { onDecryptedPreview, prefetchMessages, publishPreview, type PreviewUpdate } from '../api/messageCache'
+import { hydrateReadState, recordRead, resetReadState } from '../api/readState'
 
 const props = defineProps<{ user: User | null }>()
 const emit = defineEmits<{ logout: []; openSettings: [] }>()
@@ -41,7 +42,8 @@ let savePreviewsTimer: number | undefined
 function scheduleSaveConversations(): void {
   window.clearTimeout(savePreviewsTimer)
   savePreviewsTimer = window.setTimeout(() => {
-    void window.modernChat.msgCacheSet('convs', conversations.value).catch(() => {})
+    // Vue 响应式 Proxy 不可被 Electron IPC 克隆，先序列化成普通对象
+    void window.modernChat.msgCacheSet('convs', JSON.parse(JSON.stringify(conversations.value))).catch(() => {})
   }, 500)
 }
 function applyPreview(u: PreviewUpdate): void {
@@ -64,14 +66,42 @@ function toggleConv(): void {
   if (convDrawer.value) drawerOpen.value = !drawerOpen.value
 }
 
+function applyLocalRead(convId: number, upToId: number): void {
+  const conv = conversations.value.find((c) => c.id === convId)
+  if (!conv) return
+  const latest = conv.lastMessageId ?? 0
+  if (latest === 0 || upToId >= latest) {
+    conv.unreadCount = 0
+    conv.mentionUnread = false
+  }
+  conv.lastReadMessageId = Math.max(conv.lastReadMessageId ?? 0, upToId)
+}
+
 function selectConversation(id: number): void {
   activeId.value = id
+  const conv = conversations.value.find((c) => c.id === id)
+  if (conv) {
+    conv.unreadCount = 0
+    conv.mentionUnread = false
+  }
   if (convDrawer.value) drawerOpen.value = false
 }
 
 const activeConversation = computed(
   () => conversations.value.find((c) => c.id === activeId.value) ?? null
 )
+
+/** 服务端对 E2EE 会话的 lastMessagePreview 可能为空/密文：错峰拉消息解密后回填列表预览。 */
+const previewLoaded = new Set<number>()
+function ensurePreviews(rows: Conversation[]): void {
+  const need = rows.filter((c) =>
+    (!c.lastMessagePreview || isEncrypted(c.lastMessagePreview)) && !previewLoaded.has(c.id)
+  )
+  need.forEach((c, i) => {
+    previewLoaded.add(c.id)
+    window.setTimeout(() => { void prefetchMessages(c.id, true).catch(() => { previewLoaded.delete(c.id) }) }, 150 + i * 150)
+  })
+}
 
 function warmConversations(rows: Conversation[]): void {
   conversations.value = rows
@@ -80,10 +110,12 @@ function warmConversations(rows: Conversation[]): void {
     activeId.value = null
   }
   reapplyPreviews()
-  // 延迟错峰预热前几个会话，避免启动瞬间并发请求占满网络与主线程
+  // 错峰预热前几个会话，避免启动瞬间并发请求占满网络与主线程
   rows.slice(0, 3).forEach((c, i) => {
     window.setTimeout(() => { void prefetchMessages(c.id).catch(() => {}) }, 200 + i * 180)
   })
+  // 补齐所有预览为空/密文的会话（含群聊），不点进去也能看到最新消息
+  ensurePreviews(rows)
 }
 
 async function loadConversations(): Promise<void> {
@@ -157,13 +189,64 @@ function scheduleBadgeRefresh(): void {
   badgeTimer = window.setTimeout(() => { void refreshBadge() }, 1500)
 }
 
+function startVoiceCall(peerId: number, peerName: string): void {
+  const peerAvatar = activeConversation.value?.peer?.avatarThumb || activeConversation.value?.peer?.avatar || ''
+  void window.modernChat.callOpen({
+    type: 'start',
+    peerId,
+    convId: activeId.value ?? 0,
+    peerName,
+    peerAvatar
+  })
+}
+
 const unsubscribeWs = window.modernChat.onWsFrame((raw) => {
   const frame = parseFrame(raw)
   if (!frame) return
-  if (
-    frame.type === 'message' ||
+  // call.* 信令由主进程直接路由到独立通话窗口（来电时自动弹出）
+  if (frame.type.startsWith('call.')) return
+  if (frame.type === 'read') {
+    const convId = Number(frame.convId ?? 0)
+    const userId = Number(frame.userId ?? 0)
+    const upToId = Number(frame.upToId ?? 0)
+    recordRead(convId, userId, upToId)
+    if (userId === (props.user?.id ?? 0)) applyLocalRead(convId, upToId)
+    scheduleBadgeRefresh()
+    return
+  }
+  if (frame.type === 'message') {
+    const convId = Number(frame.convId ?? 0)
+    const msgId = Number(frame.id ?? 0)
+    const raw = String(frame.content ?? '')
+    const msgType = String(frame.msgType ?? 'text')
+    const fromId = Number((frame.from as { id?: number } | undefined)?.id ?? 0)
+    const from = frame.from as { nickname?: string; username?: string } | undefined
+    // 非当前会话的新消息：立即解密并回填列表预览（E2EE 群聊服务端预览为空/密文）
+    if (convId > 0 && convId !== activeId.value && msgId > 0) {
+      if (isEncrypted(raw)) {
+        void e2ee.decrypt(convId, raw, 'msg').then((plain) => {
+          publishPreview(convId, { id: msgId, content: plain, msgType })
+        }).catch(() => {})
+      } else {
+        publishPreview(convId, { id: msgId, content: raw, msgType })
+      }
+    }
+    if (convId > 0 && convId !== activeId.value && fromId !== (props.user?.id ?? 0) &&
+        !conversations.value.find((c) => c.id === convId)?.muted && !document.hasFocus()) {
+      const conv = conversations.value.find((c) => c.id === convId)
+      const title = conv?.type === 1
+        ? (from?.nickname || from?.username || conv.peer?.nickname || t('desktop.callUnknownPeer'))
+        : (conv?.name || t('groupChat'))
+      void window.modernChat.notifyShow({
+        title,
+        body: t('desktop.newMessageBody'),
+        convId
+      })
+    }
+    void refreshConversationsSilently()
+    scheduleBadgeRefresh()
+  } else if (
     frame.type === 'conv_change' ||
-    frame.type === 'read' ||
     frame.type === 'recall'
   ) {
     void refreshConversationsSilently()
@@ -181,11 +264,37 @@ const unsubscribeWs = window.modernChat.onWsFrame((raw) => {
   }
 })
 
+const unsubscribeNotifyClick = window.modernChat.onNotifyClick((convId) => {
+  railTab.value = 'chats'
+  if (conversations.value.some((c) => c.id === convId)) {
+    selectConversation(convId)
+  } else {
+    void refreshConversationsSilently().then(() => selectConversation(convId))
+  }
+})
+
+function startGroupVoiceCall(convId: number, convName: string): void {
+  void window.modernChat.callOpen({ type: 'group-start', convId, peerName: convName })
+}
+
+function handleMessageNotify(payload: { title: string; body: string; convId: number }): void {
+  void window.modernChat.notifyShow(payload)
+}
+
 async function refreshConversationsSilently(): Promise<void> {
   try {
     const rows = await api.conversations()
     conversations.value = rows ?? []
+    // 当前正在阅读的会话本地保持已读，避免拉取列表与上报已读的竞态让角标复活
+    if (activeId.value !== null) {
+      const current = conversations.value.find((c) => c.id === activeId.value)
+      if (current) {
+        current.unreadCount = 0
+        current.mentionUnread = false
+      }
+    }
     reapplyPreviews()
+    ensurePreviews(conversations.value)
   } catch (err) {
     if (isAuthFailure(err)) {
       await window.modernChat.setSession(null)
@@ -222,6 +331,7 @@ async function handleOpenChat(convId: number): Promise<void> {
 }
 
 onMounted(async () => {
+  void hydrateReadState()
   try {
     const prefs = await getAppPrefs()
     convWidth.value = prefs.convWidth
@@ -240,6 +350,9 @@ onUnmounted(() => {
   window.clearTimeout(badgeTimer)
   unsubscribePreview()
   unsubscribeWs()
+  unsubscribeNotifyClick()
+  resetReadState()
+  previewLoaded.clear()
 })
 </script>
 
@@ -277,6 +390,9 @@ onUnmounted(() => {
       :user-id="props.user?.id ?? null"
       :members="members"
       :fav-version="favVersion"
+      @voice-call="startVoiceCall"
+      @group-voice-call="startGroupVoiceCall"
+      @notify="handleMessageNotify"
     />
     <div v-else class="chat-layout__empty">
       {{ loading ? t('common.loading') : loadError || t('desktop.noConversation') }}

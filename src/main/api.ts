@@ -58,11 +58,12 @@ export function registerApiHandlers(): void {
     const uid = (session?.user as Record<string, unknown> | null)?.id
     if (typeof uid !== 'number' || uid <= 0) return null
     if (key === 'convs') return `msg-cache/${uid}-convs.json`
+    if (key === 'read') return `msg-cache/${uid}-read.json`
     if (!Number.isInteger(key) || Number(key) <= 0) return null
     return `msg-cache/${uid}-${key}.json`
   }
 
-  ipcMain.handle('msgcache:get', (_event, key: number | 'convs') => {
+  ipcMain.handle('msgcache:get', (_event, key: number | 'convs' | 'read') => {
     const name = cacheName(key)
     if (!name) return null
     const raw = core.readFile(name)
@@ -74,7 +75,7 @@ export function registerApiHandlers(): void {
     }
   })
 
-  ipcMain.handle('msgcache:set', (_event, key: number | 'convs', payload: unknown) => {
+  ipcMain.handle('msgcache:set', (_event, key: number | 'convs' | 'read', payload: unknown) => {
     const name = cacheName(key)
     if (!name) return false
     try {

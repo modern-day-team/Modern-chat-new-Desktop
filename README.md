@@ -1,6 +1,6 @@
 # Modern Chat 桌面版 · Modern Chat Desktop
 
-版本：**V0.1.0**  
+版本：**V0.2.0**  
 技术栈：Electron + Vue 3 + TypeScript + CSS + Rust（cdylib 内核 DLL）
 
 ---
@@ -35,9 +35,9 @@ npm run build:win
 
 ```
 Modern-chat-Desktop_{系统}_{架构}_{版本}
-例如：Modern-chat-Desktop_Windows_x86_64_V0.1.0.exe / .7z
-      Modern-chat-Desktop_Linux_arm64_V0.1.0.AppImage / .7z
-      Modern-chat-Desktop_macOS_x86_64_V0.1.0.dmg / .7z
+例如：Modern-chat-Desktop_Windows_x86_64_V0.2.0.exe / .7z
+      Modern-chat-Desktop_Linux_arm64_V0.2.0.AppImage / .7z
+      Modern-chat-Desktop_macOS_x86_64_V0.2.0.dmg / .7z
 ```
 
 触发方式：推送 `V*` 标签，或在 GitHub Actions 中手动运行 `Build Modern Chat Desktop`（自动创建 Release 并附带全部 12 个产物）。本地单平台可用 `npm run build:win`，`scripts/package.mjs` 负责统一重命名与生成 7z。

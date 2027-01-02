@@ -69,8 +69,8 @@ function toggleMaximize(): void {
   align-items: center;
   justify-content: space-between;
   padding-left: 14px;
-  border-bottom: 1px solid #2b2e35;
-  background: #1b1d22;
+  border-bottom: 1px solid var(--mt-stroke);
+  background: var(--mt-bg);
   -webkit-app-region: drag;
   user-select: none;
 }
@@ -85,14 +85,14 @@ function toggleMaximize(): void {
 .mtitle__icon {
   width: 17px;
   height: 17px;
-  color: #6aa4ff;
+  color: var(--mt-accent);
   flex: none;
 }
 
 .mtitle__name {
   font-size: 12.5px;
   font-weight: 600;
-  color: #e8eaed;
+  color: var(--mt-fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -111,11 +111,11 @@ function toggleMaximize(): void {
   place-items: center;
   border: 0;
   background: transparent;
-  color: #9aa0a6;
+  color: var(--mt-muted);
   cursor: pointer;
 }
 
 .ctrl svg { width: 12px; height: 12px; }
-.ctrl:hover { background: #2a2e35; color: #fff; }
+.ctrl:hover { background: var(--mt-hover); color: var(--mt-fg); }
 .ctrl--close:hover { background: #e81123; color: #fff; }
 </style>

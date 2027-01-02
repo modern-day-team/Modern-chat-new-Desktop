@@ -33,7 +33,7 @@ export function onDecryptedPreview(fn: PreviewListener): () => void {
 }
 
 /** 发布已解密的会话最后一条消息，供会话列表回填预览 */
-export function publishPreview(convId: number, msg: Message): void {
+export function publishPreview(convId: number, msg: Pick<Message, 'id' | 'content' | 'msgType'>): void {
   if (!msg || isEncrypted(msg.content) || !msg.content) return
   const update: PreviewUpdate = {
     convId,
@@ -142,14 +142,39 @@ export async function fetchAndCacheMessages(convId: number): Promise<CachedPage>
   return result
 }
 
+/** 上翻加载更早一页（beforeId 之前），解密后合并进缓存并返回新增部分。 */
+export async function fetchOlderMessages(
+  convId: number,
+  beforeId: number
+): Promise<{ messages: Message[]; hasMore: boolean }> {
+  const page = await api.messages(convId, { beforeId, limit: 30 })
+  const rows = [...(page.messages ?? [])].reverse()
+  const older = rows.length ? await decryptAll(convId, rows) : []
+  const prev = memory.get(convId)
+  if (prev && older.length) {
+    const seen = new Set(prev.messages.map((m) => m.id))
+    const merged = [...older.filter((m) => !seen.has(m.id)), ...prev.messages]
+    backfillQuotes(merged)
+    const result: CachedPage = {
+      messages: merged,
+      hasMore: Boolean(page.hasMore),
+      ts: Date.now(),
+      signature: signatureOf(merged)
+    }
+    memory.set(convId, result)
+    void window.modernChat.msgCacheSet(convId, result).catch(() => {})
+  }
+  return { messages: older, hasMore: Boolean(page.hasMore) }
+}
+
 export function getMessageFlight(convId: number): Promise<CachedPage> | null {
   return flights.get(convId) ?? null
 }
 
 /** 预热会话消息，避免切换时等待网络；重复调用自动去重。 */
-export function prefetchMessages(convId: number): Promise<CachedPage> {
+export function prefetchMessages(convId: number, force = false): Promise<CachedPage> {
   const cached = memory.get(convId)
-  if (cached) {
+  if (cached && !force) {
     emitPagePreview(convId, cached.messages)
     return Promise.resolve(cached)
   }

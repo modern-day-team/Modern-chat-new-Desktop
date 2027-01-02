@@ -33,6 +33,11 @@ export function t(path: string, params?: Record<string, string | number>): strin
   return text
 }
 
+export function hasT(path: string): boolean {
+  const raw = lookup(dictionaries[lang.value], path) ?? lookup(dictionaries['zh-CN'], path)
+  return typeof raw === 'string'
+}
+
 export function setLang(next: Lang): void {
   lang.value = next === 'en-US' ? 'en-US' : 'zh-CN'
   document.documentElement.setAttribute('lang', lang.value)

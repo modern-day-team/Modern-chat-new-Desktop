@@ -27,6 +27,15 @@ interface Session {
   user: Record<string, unknown> | null
 }
 
+interface CallIntent {
+  type: 'start' | 'incoming' | 'group-start' | 'group-incoming'
+  peerId?: number
+  convId?: number
+  peerName?: string
+  peerAvatar?: string
+  frame?: string
+}
+
 interface DownloadTask {
   id: string
   name: string
@@ -81,8 +90,8 @@ interface ModernChatBridge {
     callback: (payload: { token: string; sent: number; total: number; percent: number }) => void
   ) => () => void
   filePathForDropped: (file: File) => string
-  msgCacheGet: (key: number | 'convs') => Promise<unknown>
-  msgCacheSet: (key: number | 'convs', payload: unknown) => Promise<boolean>
+  msgCacheGet: (key: number | 'convs' | 'read') => Promise<unknown>
+  msgCacheSet: (key: number | 'convs' | 'read', payload: unknown) => Promise<boolean>
   getSession: () => Promise<Session | null>
   setSession: (session: Session | null) => Promise<void>
   wsStart: () => Promise<unknown>
@@ -133,12 +142,22 @@ interface ModernChatBridge {
   downloadOpen: (payload: { url?: string; name?: string; dataUrl?: string }) => Promise<string>
   downloadList: () => Promise<DownloadTask[]>
   downloadChooseDir: (id: string) => Promise<string>
+  downloadPickDefaultDir: () => Promise<string>
   downloadOpenDir: (id: string) => Promise<void>
   downloadRemove: (id: string) => Promise<void>
   downloadDeleteLocal: (id: string) => Promise<void>
   onDownloadUpdate: (callback: (tasks: DownloadTask[]) => void) => () => void
   onDownloadProgress: (callback: (payload: { id: string; copied: number; size: number }) => void) => () => void
   onDownloadClipboard: (callback: (ok: boolean) => void) => () => void
+  callOpen: (intent: CallIntent) => Promise<boolean>
+  callClose: () => Promise<void>
+  callMinimize: () => Promise<void>
+  callPin: () => Promise<boolean>
+  onCallFrame: (callback: (frame: string) => void) => () => void
+  onCallIntent: (callback: (intent: CallIntent) => void) => () => void
+  onCallPinned: (callback: (pinned: boolean) => void) => () => void
+  notifyShow: (payload: { title: string; body: string; convId?: number; force?: boolean }) => Promise<boolean>
+  onNotifyClick: (callback: (convId: number) => void) => () => void
   errorInfo: () => Promise<{ message: string; logPath: string; logDir: string }>
   errorOpenFolder: () => Promise<void>
   errorQuit: () => Promise<void>

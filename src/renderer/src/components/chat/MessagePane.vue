@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { fileToBase64, formatSize, kindOfFile, limitOf, type UploadKind } from '../../api/upload'
 import { getSiteOnce } from '../../api/siteCache'
 import { t } from '../../i18n'
 import { api, extractMediaUrl, isAllowedMediaUrl, mediaKind, type Conversation, type MemberView, type Message, type ReplyBrief, type User } from '../../api'
 import { addProtectedURLs, e2ee, isEncrypted } from '../../api/e2ee'
-import { getMessageFlight, loadCachedMessages, prefetchMessages, publishPreview } from '../../api/messageCache'
+import { fetchOlderMessages, getMessageFlight, loadCachedMessages, prefetchMessages, publishPreview } from '../../api/messageCache'
 import { fileNameFromUrl, getMediaSize } from '../../api/media'
 import { getVideoAutoLoad, VIDEO_AUTOLOAD_DEFAULT, type VideoAutoLoadPref } from '../../api/preferences'
+import { markRead, mergeReadCursors, peerReadUpTo } from '../../api/readState'
 import { callRoute, callTypeOf, parseCallRecord, type CallRecord } from '../../api/callRecord'
 import CallRecordCard from './CallRecordCard.vue'
 import { frameToMessage, parseFrame, type ServerMessageFrame } from '../../api/ws'
@@ -23,6 +24,20 @@ const props = defineProps<{
   members: MemberView[]
   favVersion?: number
 }>()
+const emit = defineEmits<{
+  voiceCall: [peerId: number, peerName: string]
+  groupVoiceCall: [convId: number, convName: string]
+  notify: [payload: { title: string; body: string; convId: number }]
+}>()
+
+const callEnabled = ref(false)
+void getSiteOnce().then((s) => { callEnabled.value = s.call?.enabled === true })
+const canVoiceCall = computed(
+  () => callEnabled.value && (
+    (props.conversation.type === 1 && !!props.conversation.peer) ||
+    props.conversation.type === 2
+  )
+)
 
 const messages = ref<Message[]>([])
 const loading = ref(false)
@@ -41,6 +56,8 @@ function clearError(): void {
   error.value = ''
 }
 const hasMore = ref(false)
+const loadingMore = ref(false)
+const showJumpBottom = ref(false)
 const text = ref('')
 const replyTarget = ref<Message | null>(null)
 const uploading = ref(false)
@@ -151,10 +168,46 @@ async function autoOpenHistoryVideos(rows: Message[]): Promise<void> {
   }
 }
 
-function scrollToBottom() {
+function scrollToBottom(force = false): void {
+  if (!force && showJumpBottom.value) return
   setTimeout(() => {
-    if (feedRef.value) feedRef.value.scrollTop = feedRef.value.scrollHeight
+    if (feedRef.value) {
+      feedRef.value.scrollTop = feedRef.value.scrollHeight
+      showJumpBottom.value = false
+    }
   }, 0)
+}
+
+function onFeedScroll(): void {
+  const el = feedRef.value
+  if (!el) return
+  showJumpBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight > 120
+  if (el.scrollTop < 80 && hasMore.value && !loadingMore.value) void loadOlder()
+}
+
+/** 上翻加载更早消息，保持当前阅读位置不跳动。 */
+async function loadOlder(): Promise<void> {
+  const convId = props.conversation.id
+  const minId = messages.value.reduce((min, m) => (m.id > 0 && m.id < min ? m.id : min), Number.MAX_SAFE_INTEGER)
+  if (!Number.isFinite(minId) || loadingMore.value || !hasMore.value) return
+  loadingMore.value = true
+  const el = feedRef.value
+  const prevHeight = el?.scrollHeight ?? 0
+  const prevTop = el?.scrollTop ?? 0
+  try {
+    const older = await fetchOlderMessages(convId, minId)
+    if (props.conversation.id !== convId) return
+    const seen = new Set(messages.value.map((m) => m.id))
+    const fresh = older.messages.filter((m) => !seen.has(m.id))
+    if (fresh.length) messages.value = [...fresh, ...messages.value]
+    hasMore.value = older.hasMore
+    await nextTick()
+    if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight)
+  } catch {
+    /* 加载失败时保留 hasMore，下次滚动可重试 */
+  } finally {
+    loadingMore.value = false
+  }
 }
 
 function upsertMessage(msg: Message) {
@@ -194,6 +247,22 @@ function syncQuoteOf(convId: number, msg: Message): void {
 
 void getVideoAutoLoad().then((p) => { videoPref.value = p })
 
+/** 单聊对方已读游标（来自 read 帧），用于自己发出消息的「已读 / 未读」。 */
+const peerReadCursor = computed(() =>
+  props.conversation.type === 1 ? peerReadUpTo(props.conversation.id, props.conversation.peer?.id) : 0
+)
+function isReadByPeer(msg: Message): boolean {
+  return peerReadCursor.value > 0 && peerReadCursor.value >= msg.id
+}
+function maxMessageId(): number {
+  let max = 0
+  for (const m of messages.value) if (m.id > max) max = m.id
+  return max
+}
+function markReadCurrent(convId: number, upToId: number): void {
+  if (upToId > 0) markRead(convId, upToId)
+}
+
 const unsubscribe = window.modernChat.onWsFrame((raw) => {
   const frame = parseFrame(raw)
   if (!frame) return
@@ -212,6 +281,16 @@ const unsubscribe = window.modernChat.onWsFrame((raw) => {
       publishPreview(convId, msg)
       const media = allowedMedia(msg)
       if (media?.kind === 'video') void maybeAutoOpenVideo(msg, media)
+      if (msg.senderId !== props.userId) {
+        markReadCurrent(convId, Math.max(msg.id, maxMessageId()))
+        if (!props.conversation.muted && !document.hasFocus()) {
+          emit('notify', {
+            title: props.conversation.type === 1 ? senderOf(msg).name : (props.conversation.name || t('groupChat')),
+            body: messageText(msg),
+            convId
+          })
+        }
+      }
     })
   } else if (frame.type === 'message_update' && frame.convId === props.conversation.id) {
     const target = messages.value.find((m) => m.id === frame.id)
@@ -565,10 +644,34 @@ function callOf(msg: Message): { record: CallRecord; route: string } | null {
   return { record, route: callRoute(record, nameOfUser) }
 }
 
+function peerNameOfCall(): string {
+  return props.conversation.peer?.nickname ||
+    props.conversation.peer?.username ||
+    displayName(props.conversation)
+}
+
+function onVoiceCallClick(): void {
+  if (!canVoiceCall.value) return
+  if (props.conversation.type === 2) {
+    emit('groupVoiceCall', props.conversation.id, props.conversation.name || t('groupChat'))
+    return
+  }
+  if (!props.conversation.peer) return
+  emit('voiceCall', props.conversation.peer.id, peerNameOfCall())
+}
+
 function onCallCard(record: CallRecord): void {
-  showError(record.mediaType === 'video'
-    ? t('desktop.callUnsupportedVideo')
-    : t('desktop.callUnsupportedVoice'))
+  if (record.mediaType === 'audio') {
+    if (!callEnabled.value) {
+      showError(t('desktop.callUnsupportedVoice'))
+      return
+    }
+    const target = record.peerId ?? props.conversation.peer?.id ?? 0
+    if (target > 0) emit('voiceCall', target, peerNameOfCall())
+    else showError(t('desktop.callUnsupportedVoice'))
+    return
+  }
+  // 视频通话卡片仅作通话记录展示，不再弹出「不支持客户端拨打」提示
 }
 
 const QUOTE_TYPE_KEY: Record<string, string> = {
@@ -676,20 +779,26 @@ async function loadMessages(): Promise<void> {
     messages.value = cached.messages
     hasMore.value = cached.hasMore
     loading.value = false
-    scrollToBottom()
+    scrollToBottom(true)
     void autoOpenHistoryVideos(cached.messages)
+    markReadCurrent(convId, maxMessageId())
   } else {
     messages.value = []
     loading.value = true
   }
   try {
-    const page = await (getMessageFlight(convId) ?? prefetchMessages(convId))
+    const page = await (getMessageFlight(convId) ?? prefetchMessages(convId, true))
     if (props.conversation.id !== convId) return
     messages.value = page.messages
     hasMore.value = page.hasMore
     loading.value = false
-    scrollToBottom()
+    scrollToBottom(true)
     void autoOpenHistoryVideos(page.messages)
+    markReadCurrent(convId, maxMessageId())
+    // 尝试补拉服务端已读游标（后端未实现该接口时静默忽略，仍以实时 read 帧为准）
+    void api.readCursors(convId)
+      .then((res) => { if (props.conversation.id === convId) mergeReadCursors(convId, res?.cursors) })
+      .catch(() => {})
   } catch (err) {
     if (props.conversation.id !== convId) return
     loading.value = false
@@ -725,21 +834,22 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
         </div>
       </div>
       <div class="msgpane__actions">
-        <button type="button" class="msgpane__action" :title="t('desktop.voiceCall')" :aria-label="t('desktop.voiceCall')">
+        <button
+          v-if="canVoiceCall"
+          type="button"
+          class="msgpane__action"
+          :title="t('desktop.voiceCall')"
+          :aria-label="t('desktop.voiceCall')"
+          @click="onVoiceCallClick"
+        >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M6.5 4.5 9 7l-1.5 2a11 11 0 0 0 7.5 7.5L17 15l2.5 2.5-2 2.5c-6.5-.5-12-6-12.5-12.5l2.5-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-          </svg>
-        </button>
-        <button type="button" class="msgpane__action" :title="t('desktop.videoCall')" :aria-label="t('desktop.videoCall')">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="3" y="6" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.6" />
-            <path d="m15 10 6-3v10l-6-3" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
           </svg>
         </button>
       </div>
     </header>
 
-    <div ref="feedRef" class="msgpane__feed">
+    <div ref="feedRef" class="msgpane__feed" @scroll="onFeedScroll">
       <div v-if="loading" class="msgpane__empty">{{ t('common.loading') }}</div>
       <div v-else-if="!messages.length" class="msgpane__empty">
         <div class="msgpane__empty-icon">
@@ -754,7 +864,13 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
       </div>
 
       <div v-else class="msgpane__messages">
-        <p v-if="hasMore" class="msgpane__more">{{ t('desktop.earlierMessages') }}</p>
+        <button
+          v-if="hasMore"
+          type="button"
+          class="msgpane__more"
+          :disabled="loadingMore"
+          @click="loadOlder"
+        >{{ loadingMore ? t('common.loading') : t('desktop.earlierMessages') }}</button>
         <template v-for="msg in messages" :key="msg.id">
           <div v-if="msg.isRecalled" class="recall">
             <span class="recall__text">{{ t('desktop.recalling') }}</span>
@@ -819,6 +935,11 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
               />
               <div v-else class="bubble__text">{{ messageText(msg) }}</div>
               <div class="bubble__foot">
+                <span
+                  v-if="isSelf(msg) && conversation.type === 1 && msg.id > 0"
+                  class="bubble__read"
+                  :class="{ 'is-read': isReadByPeer(msg) }"
+                >{{ isReadByPeer(msg) ? t('message.read') : t('message.sent') }}</span>
                 <span class="bubble__time">{{ formatTime(msg.createdAt) }}</span>
                 <button type="button" class="bubble__quote-action" :title="t('desktop.quoteAction')" @click="startQuote(msg)">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -841,6 +962,12 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
           </div>
         </template>
       </div>
+      <button
+        v-if="showJumpBottom"
+        type="button"
+        class="msgpane__jump"
+        @click="scrollToBottom(true)"
+      >{{ t('message.backToBottom') }} ↓</button>
     </div>
 
     <footer class="composer">
@@ -1027,6 +1154,7 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
 }
 
 .msgpane__feed {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1076,11 +1204,35 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
 }
 
 .msgpane__more {
-  margin: 0;
-  text-align: center;
+  display: block;
+  margin: 0 auto 4px;
+  padding: 4px 12px;
+  border: 1px solid var(--mc-hairline);
+  border-radius: 999px;
+  background: var(--td-bg-color-container);
+  font: inherit;
   font-size: 11px;
   color: var(--mc-text-faint);
+  cursor: pointer;
 }
+.msgpane__more:hover:not(:disabled) { color: var(--td-brand-color); border-color: var(--td-brand-color); }
+.msgpane__more:disabled { opacity: 0.6; cursor: default; }
+.msgpane__jump {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  z-index: 4;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--mc-hairline);
+  background: var(--td-bg-color-container);
+  color: var(--td-text-color-primary);
+  font: inherit;
+  font-size: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+.msgpane__jump:hover { color: var(--td-brand-color); border-color: var(--td-brand-color); }
 
 .recall {
   display: flex;
@@ -1149,6 +1301,13 @@ watch(() => props.conversation.id, loadMessages, { immediate: true })
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.bubble__read {
+  font-size: 11px;
+  color: var(--mc-text-faint);
+}
+.bubble__read.is-read {
+  color: var(--td-brand-color, #2563eb);
 }
 .bubble__quote-action {
   width: 20px;

@@ -21,6 +21,15 @@ export interface Session {
   user: Record<string, unknown> | null
 }
 
+export interface CallIntent {
+  type: 'start' | 'incoming' | 'group-start' | 'group-incoming'
+  peerId?: number
+  convId?: number
+  peerName?: string
+  peerAvatar?: string
+  frame?: string
+}
+
 export interface DownloadTask {
   id: string
   name: string
@@ -37,7 +46,7 @@ export interface DownloadTask {
 contextBridge.exposeInMainWorld('modernChat', {
   appNameZh: 'Modern Chat 桌面版',
   appNameEn: 'Modern Chat Desktop',
-  version: '0.1.0',
+  version: '0.2.0',
   coreVersion: () => ipcRenderer.invoke('core:version'),
   coreInit: () => ipcRenderer.invoke('core:init'),
   minimize: () => ipcRenderer.invoke('window:minimize'),
@@ -89,8 +98,8 @@ contextBridge.exposeInMainWorld('modernChat', {
     return () => ipcRenderer.removeListener('upload:progress', handler)
   },
   filePathForDropped: (file: File) => webUtils.getPathForFile(file),
-  msgCacheGet: (key: number | 'convs') => ipcRenderer.invoke('msgcache:get', key) as Promise<unknown>,
-  msgCacheSet: (key: number | 'convs', payload: unknown) =>
+  msgCacheGet: (key: number | 'convs' | 'read') => ipcRenderer.invoke('msgcache:get', key) as Promise<unknown>,
+  msgCacheSet: (key: number | 'convs' | 'read', payload: unknown) =>
     ipcRenderer.invoke('msgcache:set', key, payload) as Promise<boolean>,
   getSession: () => ipcRenderer.invoke('session:get') as Promise<Session | null>,
   setSession: (session: Session | null) => ipcRenderer.invoke('session:set', session) as Promise<void>,
@@ -176,6 +185,7 @@ contextBridge.exposeInMainWorld('modernChat', {
     ipcRenderer.invoke('download:open', payload) as Promise<string>,
   downloadList: () => ipcRenderer.invoke('download:list'),
   downloadChooseDir: (id: string) => ipcRenderer.invoke('download:choose-dir', id) as Promise<string>,
+  downloadPickDefaultDir: () => ipcRenderer.invoke('download:pick-default-dir') as Promise<string>,
   downloadOpenDir: (id: string) => ipcRenderer.invoke('download:open-dir', id) as Promise<void>,
   downloadRemove: (id: string) => ipcRenderer.invoke('download:remove', id) as Promise<void>,
   downloadDeleteLocal: (id: string) => ipcRenderer.invoke('download:delete-local', id) as Promise<void>,
@@ -194,6 +204,32 @@ contextBridge.exposeInMainWorld('modernChat', {
     const handler = (_event: Electron.IpcRendererEvent, ok: boolean) => callback(ok)
     ipcRenderer.on('download:clipboard', handler)
     return () => ipcRenderer.removeListener('download:clipboard', handler)
+  },
+  callOpen: (intent: CallIntent) => ipcRenderer.invoke('call:open', intent) as Promise<boolean>,
+  callClose: () => ipcRenderer.invoke('call:close') as Promise<void>,
+  callMinimize: () => ipcRenderer.invoke('call:minimize') as Promise<void>,
+  callPin: () => ipcRenderer.invoke('call:pin') as Promise<boolean>,
+  onCallFrame: (callback: (frame: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, frame: string) => callback(frame)
+    ipcRenderer.on('call:frame', handler)
+    return () => ipcRenderer.removeListener('call:frame', handler)
+  },
+  onCallIntent: (callback: (intent: CallIntent) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, intent: CallIntent) => callback(intent)
+    ipcRenderer.on('call:intent', handler)
+    return () => ipcRenderer.removeListener('call:intent', handler)
+  },
+  onCallPinned: (callback: (pinned: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, pinned: boolean) => callback(pinned)
+    ipcRenderer.on('call:pinned', handler)
+    return () => ipcRenderer.removeListener('call:pinned', handler)
+  },
+  notifyShow: (payload: { title: string; body: string; convId?: number; force?: boolean }) =>
+    ipcRenderer.invoke('notify:show', payload) as Promise<boolean>,
+  onNotifyClick: (callback: (convId: number) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, convId: number) => callback(convId)
+    ipcRenderer.on('notify:click', handler)
+    return () => ipcRenderer.removeListener('notify:click', handler)
   },
   errorInfo: () => ipcRenderer.invoke('error:info') as Promise<{
     message: string

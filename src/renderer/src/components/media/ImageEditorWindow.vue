@@ -818,20 +818,20 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.ieditor { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #141518; }
+.ieditor { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--ie-stage-bg); }
 .toolbar {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 7px 12px;
-  border-bottom: 1px solid #2b2e35;
-  background: #1b1d22;
+  border-bottom: 1px solid var(--ie-stroke);
+  background: var(--ie-toolbar-bg);
   flex-wrap: wrap;
 }
 .toolbar__group { display: flex; align-items: center; gap: 3px; }
 .toolbar__spacer { flex: 1; min-width: 8px; }
-.toolbar__sep { width: 1px; height: 22px; background: #343840; margin: 0 2px; }
+.toolbar__sep { width: 1px; height: 22px; background: var(--ie-sep); margin: 0 2px; }
 
 .tool {
   display: inline-flex;
@@ -843,24 +843,24 @@ onUnmounted(() => {
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: #b9bec7;
+  color: var(--ie-fg);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 .tool svg { width: 16px; height: 16px; }
-.tool:hover { background: #2a2e35; color: #fff; }
-.tool.is-active { background: #2667d426; border-color: #2667d4; color: #6aa4ff; }
+.tool:hover { background: var(--ie-hover); color: var(--ie-fg); }
+.tool.is-active { background: var(--ie-active-bg); border-color: var(--ie-active-border); color: var(--ie-active-fg); }
 .tool--icon { min-width: 30px; padding: 0 6px; font-size: 16px; }
 .tool--text { font-size: 12px; padding: 0 7px; }
-.tool--blur { border-color: #2667d4; color: #6aa4ff; }
-.tool--del { border-color: #7a2b2b; color: #f6685d; }
+.tool--blur { border-color: var(--ie-active-border); color: var(--ie-active-fg); }
+.tool--del { border-color: var(--mc-danger-border); color: var(--mc-danger); }
 .tool:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .prop { display: inline-flex; align-items: center; }
-.prop input[type='color'] { width: 26px; height: 24px; padding: 0; border: 1px solid #3a3f47; border-radius: 4px; background: none; cursor: pointer; }
-.prop input[type='number'] { width: 46px; height: 24px; padding: 0 5px; border: 1px solid #3a3f47; border-radius: 4px; background: #24272e; color: #e8eaed; font: inherit; font-size: 11px; }
-.zoom { min-width: 44px; text-align: center; font-size: 11px; color: #d6d9df; font-variant-numeric: tabular-nums; }
+.prop input[type='color'] { width: 26px; height: 24px; padding: 0; border: 1px solid var(--ie-sep); border-radius: 4px; background: none; cursor: pointer; }
+.prop input[type='number'] { width: 46px; height: 24px; padding: 0 5px; border: 1px solid var(--ie-sep); border-radius: 4px; background: var(--ie-toolbar-bg); color: var(--ie-zoom); font: inherit; font-size: 11px; }
+.zoom { min-width: 44px; text-align: center; font-size: 12px; font-weight: 600; color: var(--ie-zoom); font-variant-numeric: tabular-nums; }
 
 .dl-icon {
   width: 30px;
@@ -884,8 +884,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #101114;
-  background-image: linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+  background-color: var(--ie-stage-bg);
+  background-image: linear-gradient(var(--ie-grid) 1px, transparent 1px), linear-gradient(90deg, var(--ie-grid) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 .stage__state {
@@ -893,8 +893,8 @@ onUnmounted(() => {
   z-index: 4;
   padding: 10px 18px;
   border-radius: 8px;
-  background: #1b1d22e8;
-  color: #9aa0a6;
+  background: var(--ie-overlay-bg);
+  color: var(--ie-overlay-fg);
   font-size: 13px;
 }
 .stage__state--error { color: #f6685d; }
@@ -945,10 +945,10 @@ onUnmounted(() => {
   min-width: 180px;
   height: 30px;
   padding: 0 8px;
-  border: 1px solid #6aa4ff;
+  border: 1px solid var(--ie-active-border);
   border-radius: 5px;
-  background: #1f2229;
-  color: #fff;
+  background: var(--ie-toolbar-bg);
+  color: var(--ie-zoom);
   font: inherit;
   font-size: 12px;
   outline: 0;
@@ -971,17 +971,17 @@ onUnmounted(() => {
   transform: translateX(-50%);
   padding: 7px 14px;
   border-radius: 6px;
-  background: #242830ee;
-  border: 1px solid #3a3f47;
-  color: #e8eaed;
+  background: var(--ie-overlay-bg);
+  border: 1px solid var(--ie-overlay-border);
+  color: var(--ie-overlay-fg);
   font-size: 12px;
 }
 .statusbar {
   flex: none;
   padding: 6px 12px;
-  border-top: 1px solid #2b2e35;
-  background: #1b1d22;
-  color: #8b919b;
+  border-top: 1px solid var(--ie-stroke);
+  background: var(--ie-toolbar-bg);
+  color: var(--ie-muted);
   font-size: 11px;
 }
 </style>

@@ -73,6 +73,7 @@ const theme = ref<ThemeMode>('dark')
 const appBgPattern = ref<AppBgPattern>('none')
 const notifyOn = ref(false)
 const pushOn = ref(false)
+const downloadDir = ref('')
 const videoAutoLoad = ref(false)
 const videoSize = ref(50)
 
@@ -120,7 +121,7 @@ const pluginLoading = ref(false)
 const installAction = ref<{ kind: 'reload' | 'restart'; name: string } | null>(null)
 
 // ===== 关于 =====
-const clientVersion = '0.1.0'
+const clientVersion = '0.2.0'
 const serverVersion = ref('—')
 const siteConfig = ref<SiteConfig | null>(null)
 const copied = ref(false)
@@ -375,11 +376,27 @@ async function switchAppBg(next: AppBgPattern): Promise<void> {
   emit('prefs-changed', { appBgPattern: prefs.appBgPattern })
 }
 
+async function chooseDownloadDir(): Promise<void> {
+  const dir = await window.modernChat.downloadPickDefaultDir()
+  if (!dir) return
+  downloadDir.value = dir
+  await saveAppPrefs({ downloadDir: dir })
+}
+
+async function clearDownloadDir(): Promise<void> {
+  downloadDir.value = ''
+  await saveAppPrefs({ downloadDir: '' })
+}
+
 async function toggleNotify(): Promise<void> {
   notifyOn.value = !notifyOn.value
   await saveAppPrefs({ notifyOn: notifyOn.value })
-  if (notifyOn.value && 'Notification' in window && Notification.permission === 'default') {
-    void Notification.requestPermission()
+  if (notifyOn.value) {
+    void window.modernChat.notifyShow({
+      title: window.modernChat.appNameZh,
+      body: t('desktop.newMessageNotifyDesc'),
+      force: true
+    })
   }
 }
 
@@ -500,6 +517,7 @@ onMounted(async () => {
     convDrawer.value = prefs.convDrawer
     notifyOn.value = prefs.notifyOn
     pushOn.value = prefs.pushOn
+    downloadDir.value = prefs.downloadDir
     videoAutoLoad.value = videoPref.enabled
     videoSize.value = videoPref.maxMB
     plugins.value = pluginList
@@ -648,6 +666,26 @@ onMounted(async () => {
             <button type="button" class="switch" :class="{ 'is-on': pushOn }" @click="togglePush">
               <i />
             </button>
+          </div>
+        </section>
+
+        <!-- 默认下载目录 -->
+        <section id="section-downloads" class="settings-card">
+          <h2 class="settings-card__title">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            </svg>
+            {{ t('desktop.downloadsTitle') }}
+          </h2>
+          <div class="settings-row settings-row--last">
+            <div class="settings-row__text">
+              <span class="settings-row__title">{{ t('desktop.defaultDownloadDir') }}</span>
+              <span class="settings-row__desc">{{ downloadDir || t('desktop.defaultDownloadDirHint') }}</span>
+            </div>
+            <div class="download-dir-tools">
+              <button type="button" class="btn btn--outline" @click="chooseDownloadDir">{{ t('desktop.chooseDir') }}</button>
+              <button v-if="downloadDir" type="button" class="btn btn--outline" @click="clearDownloadDir">{{ t('desktop.resetDir') }}</button>
+            </div>
           </div>
         </section>
 
@@ -1162,6 +1200,7 @@ onMounted(async () => {
 .size-input input:focus, .text-input:focus { border-color: var(--td-brand-color); box-shadow: 0 0 0 3px var(--brand-soft); }
 .size-input span { font-size: 12px; color: var(--td-text-color-secondary); }
 .layout-tools { display: flex; align-items: center; gap: 12px; }
+.download-dir-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .twofa-actions { display: flex; align-items: center; gap: 12px; }
 .twofa-status { font-size: 12px; color: var(--td-text-color-secondary); }

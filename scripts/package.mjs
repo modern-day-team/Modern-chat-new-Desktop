@@ -3,7 +3,7 @@
  * 将 electron-builder 输出重命名为 Modern-chat-Desktop_{系统}_{架构}_{版本}
  * 并生成同名 .7z（内含解压即用的可执行程序）。
  *
- * 用法：node scripts/package.mjs [--platform=Windows|Linux|macOS] [--arch=x86_64|arm64] [--version=0.1.0]
+ * 用法：node scripts/package.mjs [--platform=Windows|Linux|macOS] [--arch=x86_64|arm64] [--version=0.2.0]
  */
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'

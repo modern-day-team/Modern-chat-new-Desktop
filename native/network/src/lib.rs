@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
-const VERSION: &[u8] = b"0.1.0\0";
+const VERSION: &[u8] = b"0.2.0\0";
 const HEARTBEAT: Duration = Duration::from_secs(25);
 
 type WsSocket = WebSocket<MaybeTlsStream<TcpStream>>;
@@ -454,7 +454,7 @@ pub extern "C" fn network_ws_start(url: *const c_char, token: *const c_char) -> 
         while WS_RUNNING.load(Ordering::SeqCst) {
             let sep = if url.contains('?') { '&' } else { '?' };
             let full_url = format!(
-                "{}{}token={}&platform=desktop&clientType=modern-chat-electron&appVersion=0.1.0",
+                "{}{}token={}&platform=desktop&clientType=modern-chat-electron&appVersion=0.2.0",
                 url, sep, token
             );
 

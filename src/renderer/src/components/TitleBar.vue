@@ -25,10 +25,7 @@ function toggleMaximize(): void {
 <template>
   <header class="titlebar" @dblclick="toggleMaximize">
     <div class="titlebar__brand">
-      <svg class="titlebar__logo" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="2.5" y="3.5" width="19" height="17" rx="4.5" stroke="currentColor" stroke-width="1.6" />
-        <path d="M7 9.5h10M7 13.5h6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-      </svg>
+      <img class="titlebar__logo" src="../assets/logo.png" alt="" />
       <span class="titlebar__name">{{ lang === 'zh-CN' ? api.appNameZh : t('desktop.appNameEn') }}</span>
       <span v-if="lang === 'zh-CN'" class="titlebar__en">{{ api.appNameEn }}</span>
       <span class="titlebar__version">v{{ api.version }}</span>
@@ -82,9 +79,10 @@ function toggleMaximize(): void {
 }
 
 .titlebar__logo {
-  width: 18px;
-  height: 18px;
-  color: var(--accent);
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  object-fit: contain;
   flex: none;
 }
 

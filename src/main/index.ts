@@ -1,15 +1,19 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, session as electronSession } from 'electron'
 import { join } from 'node:path'
 import { loadCore, type CoreApi } from './core'
 import { registerApiHandlers } from './api'
 import { registerWsHandlers, startWs, stopWs } from './ws'
 import { registerPluginHandlers } from './plugin'
 import { closeAllMediaWindows, registerMediaHandlers } from './media'
+import { closeCallWindow, registerCallHandlers } from './call-window'
+import { registerNotificationHandlers } from './notify'
 import { registerMediaCacheHandlers } from './media-cache'
 import { registerDownloadHandlers } from './downloads'
 import { attachWebContentsLogger, initCrashLogger } from './error-dialog'
 
 initCrashLogger()
+// Windows 任务栏图标分组使用应用自身 AppUserModelID，避免开发模式下显示默认 Electron 图标
+if (process.platform === 'win32') app.setAppUserModelId('com.modernchat.desktop')
 
 let mainWindow: BrowserWindow | null = null
 let core: CoreApi | null = null
@@ -37,6 +41,7 @@ function createWindow(): void {
 
   mainWindow.on('closed', () => {
     closeAllMediaWindows()
+    closeCallWindow()
   })
 
   mainWindow.on('maximize', () => {
@@ -58,11 +63,28 @@ app.whenReady().then(() => {
   // 移除原生菜单栏（File / Edit / View / Window / Help）
   Menu.setApplicationMenu(null)
 
+  // 语音通话麦克风权限：仅放行应用自身页面，插件沙箱 iframe 一律拒绝
+  const isAppOrigin = (url: string): boolean =>
+    url.startsWith('file://') || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?([/?#]|$)/.test(url)
+  const isMediaPermission = (p: string): boolean =>
+    p === 'media' || p === 'audioCapture' || p === 'display-capture'
+  electronSession.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    if (!isMediaPermission(permission)) return callback(false)
+    const requesting = details?.requestingUrl || webContents.getURL()
+    callback(isAppOrigin(requesting) && isAppOrigin(webContents.getURL()))
+  })
+  electronSession.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    if (!isMediaPermission(permission) || !webContents) return false
+    return isAppOrigin(requestingOrigin) && isAppOrigin(webContents.getURL())
+  })
+
   core = loadCore()
   registerApiHandlers()
   registerPluginHandlers()
   registerMediaCacheHandlers()
   registerMediaHandlers()
+  registerCallHandlers()
+  registerNotificationHandlers(() => mainWindow)
   registerDownloadHandlers()
   const session = registerWsHandlers()
 
@@ -98,6 +120,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   closeAllMediaWindows()
+  closeCallWindow()
   stopWs()
   core?.shutdown()
   if (process.platform !== 'darwin') app.quit()

@@ -11,6 +11,8 @@ import VideoPlayerWindow from './components/media/VideoPlayerWindow.vue'
 import ImageEditorWindow from './components/media/ImageEditorWindow.vue'
 import DownloadWindow from './components/media/DownloadWindow.vue'
 import ErrorDialog from './components/ErrorDialog.vue'
+import CallWindow from './views/CallWindow.vue'
+import GroupCallWindow from './views/GroupCallWindow.vue'
 import { api, isAuthFailure, type User } from './api'
 import { e2ee } from './api/e2ee'
 import { clearMessageCache } from './api/messageCache'
@@ -20,6 +22,8 @@ import { setLang, t } from './i18n'
 const mediaParams = new URLSearchParams(window.location.search)
 const mediaKind = mediaParams.get('media')
 const isMediaWindow = mediaKind === 'video' || mediaKind === 'image' || mediaKind === 'download'
+const isCallWindow = mediaParams.get('call') === '1'
+const isGroupCallWindow = isCallWindow && mediaParams.get('group') === '1'
 const isErrorWindow = mediaParams.get('error') === '1'
 const mediaUrl = mediaParams.get('url') ?? ''
 const mediaName = mediaParams.get('name') ?? ''
@@ -59,7 +63,7 @@ onMounted(async () => {
     languageReady.value = true
   }
 
-  if (isMediaWindow) return
+  if (isMediaWindow || isCallWindow) return
   try {
     coreVersion.value = await bridge.coreVersion()
     coreReady.value = (await bridge.coreInit()) === 0
@@ -152,6 +156,8 @@ async function handleLogout() {
   <div v-if="isErrorWindow" class="media-shell">
     <ErrorDialog />
   </div>
+  <GroupCallWindow v-else-if="isGroupCallWindow" />
+  <CallWindow v-else-if="isCallWindow" />
   <div v-else-if="isMediaWindow" class="media-shell">
     <MediaTitleBar :title="mediaTitle" :kind="mediaKind === 'video' ? 'video' : mediaKind === 'download' ? 'download' : 'image'" />
     <VideoPlayerWindow v-if="mediaKind === 'video'" :src="mediaUrl" :name="mediaName" />

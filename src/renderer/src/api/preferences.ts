@@ -16,6 +16,8 @@ export interface AppPrefs {
   convDrawer: ConvDrawerMode
   notifyOn: boolean
   pushOn: boolean
+  /** 默认下载目录，空串表示每次下载时手动选择 */
+  downloadDir: string
 }
 
 export const VIDEO_AUTOLOAD_DEFAULT: VideoAutoLoadPref = { enabled: false, maxMB: 50 }
@@ -26,8 +28,9 @@ export const APP_PREFS_DEFAULT: AppPrefs = {
   appBgPattern: 'none',
   convWidth: 300,
   convDrawer: 'docked',
-  notifyOn: false,
-  pushOn: false
+  notifyOn: true,
+  pushOn: false,
+  downloadDir: ''
 }
 
 export function normalizeVideoAutoLoad(raw: unknown): VideoAutoLoadPref {
@@ -56,8 +59,9 @@ export function normalizeAppPrefs(raw: unknown): AppPrefs {
     appBgPattern,
     convWidth,
     convDrawer,
-    notifyOn: obj.notifyOn === true,
-    pushOn: obj.pushOn === true
+    notifyOn: obj.notifyOn !== false,
+    pushOn: obj.pushOn === true,
+    downloadDir: typeof obj.downloadDir === 'string' ? obj.downloadDir.trim().slice(0, 500) : ''
   }
 }
 

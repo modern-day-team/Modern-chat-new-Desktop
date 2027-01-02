@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { loadCore, type CoreApi, type Session } from './core'
+import { forwardCallFrame, getCallWindow } from './call-window'
 
 const WS_URL = 'wss://newchat.modern-chat.top/ws'
 const POLL_INTERVAL = 100
@@ -9,11 +10,13 @@ let timer: ReturnType<typeof setInterval> | null = null
 let currentToken = ''
 let lastConnected: boolean | null = null
 
-/** 只向主窗口推送 WS 帧；媒体/下载子窗口打开时不影响主界面消息收发。 */
+/** 只向主窗口推送 WS 帧；媒体/下载/通话子窗口打开时不影响主界面消息收发。 */
 function getWindow(): BrowserWindow | null {
   return (
     BrowserWindow.getAllWindows().find(
-      (w) => !w.isDestroyed() && !w.webContents.getURL().includes('media=')
+      (w) => !w.isDestroyed() &&
+        !w.webContents.getURL().includes('media=') &&
+        !w.webContents.getURL().includes('call=')
     ) ?? null
   )
 }
@@ -25,6 +28,8 @@ function publishStatus(): void {
   if (lastConnected === connected) return
   lastConnected = connected
   getWindow()?.webContents.send('ws:status', status)
+  getCallWindow(false)?.webContents.send('ws:status', status)
+  getCallWindow(true)?.webContents.send('ws:status', status)
 }
 
 export function startWs(token: string): void {
@@ -39,7 +44,11 @@ export function startWs(token: string): void {
   timer = setInterval(() => {
     if (!core) return
     const frame = core.wsPoll()
-    if (frame) getWindow()?.webContents.send('ws:frame', frame)
+    if (frame) {
+      // call.* 信令交给独立通话窗口处理，来电时自动弹出该窗口
+      forwardCallFrame(frame)
+      getWindow()?.webContents.send('ws:frame', frame)
+    }
     publishStatus()
   }, POLL_INTERVAL)
 }

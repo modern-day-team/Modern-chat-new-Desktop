@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 
-const VERSION: &[u8] = b"0.1.0\0";
+const VERSION: &[u8] = b"0.2.0\0";
 
 /// 插件不再在宿主进程内加载：每个插件运行在独立的 plugin-host 进程，通过 stdio JSON-RPC 通信。
 struct RpcClient {
